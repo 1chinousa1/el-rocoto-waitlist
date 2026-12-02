@@ -1,0 +1,14 @@
+{% extends "customer_base.html" %}
+{% block title %}Cancel your spot? · El Rocoto{% endblock %}
+{% block content %}
+  <h1>Are you sure you want to leave the waitlist?</h1>
+  <p>Hi {{ entry.name }} — you're on the list at El Rocoto {{ entry.location.display_name }}
+     for a party of {{ entry.party_size }}.</p>
+  <p class="muted">If you cancel, your spot goes to the next party and can't be restored.</p>
+  <div class="actions">
+    <form method="post" action="/c/{{ token }}">
+      <button class="btn btn-danger" type="submit">Yes, cancel my spot</button>
+    </form>
+    <a class="btn" href="/c/{{ token }}/keep">No, keep my spot</a>
+  </div>
+{% endblock %}

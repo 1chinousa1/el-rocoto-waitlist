@@ -1,0 +1,9 @@
+{% extends "customer_base.html" %}
+{% block title %}You're still on the list · El Rocoto{% endblock %}
+{% block content %}
+  <h1>You're still on the list, {{ entry.name }}!</h1>
+  <p>Nothing changed — you've kept your exact spot at El Rocoto {{ entry.location.display_name }}.</p>
+  <p class="muted">Your place in line right now</p>
+  <div class="big">#{{ position }}</div>
+  <p class="muted">We'll text you when your table is ready. You can close this page.</p>
+{% endblock %}

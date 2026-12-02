@@ -1,0 +1,8 @@
+{% extends "customer_base.html" %}
+{% block title %}Spot cancelled · El Rocoto{% endblock %}
+{% block content %}
+  <h1>You're off the waitlist</h1>
+  <p>Thanks for letting us know, {{ entry.name }}. We hope to see you at El Rocoto
+     {{ entry.location.display_name }} another time. ¡Buen provecho!</p>
+  <p class="muted">If you change your mind, just check in again at the host stand.</p>
+{% endblock %}

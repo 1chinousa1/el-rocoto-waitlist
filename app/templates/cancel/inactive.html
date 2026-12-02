@@ -1,0 +1,12 @@
+{% extends "customer_base.html" %}
+{% block title %}This spot is no longer active · El Rocoto{% endblock %}
+{% block content %}
+  <h1>This waitlist spot is no longer active</h1>
+  {% if entry.status.value == "seated" %}
+    <p>Hi {{ entry.name }}, it looks like your party has already been called to be seated.</p>
+  {% else %}
+    <p>Hi {{ entry.name }}, this spot was released by the host stand.</p>
+  {% endif %}
+  <p class="muted">Questions? Please check with the host stand at El Rocoto
+     {{ entry.location.display_name }}.</p>
+{% endblock %}
