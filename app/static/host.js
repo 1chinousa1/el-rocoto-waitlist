@@ -1,0 +1,383 @@
+// Host-stand dashboard. Vanilla JS, no build step.
+// Built for a tablet on flaky Wi-Fi: every request has a timeout, failures keep the
+// last good list on screen with a banner, and buttons lock while a request is in flight.
+"use strict";
+
+(() => {
+  const LOCATIONS = { cerritos: "Cerritos", gardena: "Gardena" };
+  const STORAGE_KEY = "elrocoto.host.location";
+  const REQUEST_TIMEOUT_MS = 8000;
+  const REFRESH_MS = (Number(document.body.dataset.refreshSeconds) || 10) * 1000;
+  const TICK_MS = 15000; // re-draw waited minutes between refreshes
+
+  const $ = (id) => document.getElementById(id);
+  const els = {
+    queue: $("queue"),
+    empty: $("empty"),
+    rowTpl: $("row-tpl"),
+    sync: $("sync"),
+    banner: $("offline-banner"),
+    listLoc: $("list-loc"),
+    addLoc: $("add-loc"),
+    form: $("add-form"),
+    name: $("f-name"),
+    phone: $("f-phone"),
+    party: $("f-party"),
+    wait: $("f-wait"),
+    formError: $("form-error"),
+    addBtn: $("add-btn"),
+    dialog: $("confirm-dialog"),
+    confirmBody: $("confirm-body"),
+    toast: $("toast"),
+  };
+
+  const state = {
+    location: pickInitialLocation(),
+    entries: [], // all waiting entries, both locations
+    fetchedAt: 0, // Date.now() of the last good refresh
+    busy: new Set(), // entry ids with a request in flight
+    refreshing: false,
+    refreshTimer: null,
+  };
+
+  // --- HTTP ----------------------------------------------------------------
+
+  class HttpError extends Error {
+    constructor(status, body) {
+      super(`HTTP ${status}`);
+      this.status = status;
+      this.body = body;
+    }
+  }
+  class NetworkError extends Error {
+    constructor(timedOut) {
+      super(timedOut ? "timeout" : "network");
+      this.timedOut = timedOut;
+    }
+  }
+
+  async function api(method, url, body) {
+    const ctrl = new AbortController();
+    const timer = setTimeout(() => ctrl.abort(), REQUEST_TIMEOUT_MS);
+    let resp;
+    try {
+      resp = await fetch(url, {
+        method,
+        headers: body ? { "Content-Type": "application/json" } : {},
+        body: body ? JSON.stringify(body) : undefined,
+        signal: ctrl.signal,
+        cache: "no-store",
+      });
+    } catch (err) {
+      throw new NetworkError(err.name === "AbortError");
+    } finally {
+      clearTimeout(timer);
+    }
+    const data = await resp.json().catch(() => null);
+    if (!resp.ok) throw new HttpError(resp.status, data);
+    return data;
+  }
+
+  // --- location ------------------------------------------------------------
+
+  function pickInitialLocation() {
+    const fromServer = document.body.dataset.initialLocation;
+    if (fromServer in LOCATIONS) return fromServer;
+    try {
+      const saved = localStorage.getItem(STORAGE_KEY);
+      if (saved in LOCATIONS) return saved;
+    } catch (_) { /* private mode */ }
+    return "cerritos";
+  }
+
+  function setLocation(loc) {
+    state.location = loc;
+    try { localStorage.setItem(STORAGE_KEY, loc); } catch (_) { /* ignore */ }
+    const url = new URL(location.href);
+    url.searchParams.set("location", loc);
+    history.replaceState(null, "", url);
+    document.querySelectorAll(".loc-btn").forEach((b) => {
+      b.setAttribute("aria-selected", String(b.dataset.location === loc));
+    });
+    els.listLoc.textContent = `· ${LOCATIONS[loc]}`;
+    els.addLoc.textContent = `· ${LOCATIONS[loc]}`;
+    render();
+  }
+
+  // --- refresh loop ----------------------------------------------------------
+
+  async function refresh() {
+    if (state.refreshing) return;
+    state.refreshing = true;
+    clearTimeout(state.refreshTimer);
+    try {
+      state.entries = await api("GET", "/api/waitlist");
+      state.fetchedAt = Date.now();
+      setOnline(true);
+      render();
+    } catch (err) {
+      setOnline(false);
+    } finally {
+      state.refreshing = false;
+      state.refreshTimer = setTimeout(refresh, REFRESH_MS);
+    }
+  }
+
+  function setOnline(ok) {
+    els.banner.hidden = ok;
+    updateSyncLabel(ok);
+  }
+
+  function updateSyncLabel(ok = els.banner.hidden) {
+    if (!state.fetchedAt) {
+      els.sync.textContent = ok ? "Loading…" : "Not connected";
+      els.sync.classList.toggle("stale", !ok);
+      return;
+    }
+    const time = new Date(state.fetchedAt).toLocaleTimeString([], {
+      hour: "numeric", minute: "2-digit", second: "2-digit",
+    });
+    els.sync.textContent = ok ? `Updated ${time}` : `Offline · last update ${time}`;
+    els.sync.classList.toggle("stale", !ok);
+  }
+
+  // --- rendering -------------------------------------------------------------
+
+  function waitedNow(entry) {
+    // Server sends minutes waited at fetch time; add local elapsed time so the
+    // numbers keep moving even while offline.
+    const extra = state.fetchedAt ? Math.floor((Date.now() - state.fetchedAt) / 60000) : 0;
+    return entry.minutes_waited + extra;
+  }
+
+  function formatPhone(e164) {
+    const m = /^\+1(\d{3})(\d{3})(\d{4})$/.exec(e164);
+    return m ? `(${m[1]}) ${m[2]}-${m[3]}` : e164;
+  }
+
+  function render() {
+    for (const loc of Object.keys(LOCATIONS)) {
+      const n = state.entries.filter((e) => e.location === loc).length;
+      const badge = document.querySelector(`[data-count-for="${loc}"]`);
+      if (badge) badge.textContent = String(n);
+    }
+
+    const rows = state.entries.filter((e) => e.location === state.location);
+    els.empty.hidden = rows.length > 0 || !state.fetchedAt;
+
+    // Only rebuild the list when what's on screen would change. Rebuilding on every
+    // refresh swaps the buttons out from under a finger mid-tap and the tap is lost.
+    const signature = JSON.stringify([
+      state.location,
+      rows.map((e) => [e.id, e.name, e.party_size, e.phone, e.quoted_wait_minutes,
+        waitedNow(e), state.busy.has(e.id)]),
+    ]);
+    if (signature === lastSignature) return;
+    lastSignature = signature;
+
+    const frag = document.createDocumentFragment();
+    for (const entry of rows) {
+      const li = els.rowTpl.content.firstElementChild.cloneNode(true);
+      const waited = waitedNow(entry);
+      li.dataset.id = entry.id;
+      li.querySelector(".name").textContent = entry.name;
+      li.querySelector(".party").textContent = `Party of ${entry.party_size}`;
+      li.querySelector(".phone").textContent = formatPhone(entry.phone);
+      li.querySelector(".waited").textContent = `${waited} min`;
+      li.querySelector(".quoted").textContent = `quoted ${entry.quoted_wait_minutes}`;
+      li.classList.toggle("over", waited > entry.quoted_wait_minutes);
+      li.classList.toggle("busy", state.busy.has(entry.id));
+      frag.appendChild(li);
+    }
+    els.queue.replaceChildren(frag);
+  }
+  let lastSignature = "";
+
+  // --- toasts ----------------------------------------------------------------
+
+  let toastTimer;
+  function toast(msg, isError = false) {
+    els.toast.textContent = msg;
+    els.toast.classList.toggle("error", isError);
+    els.toast.hidden = false;
+    clearTimeout(toastTimer);
+    toastTimer = setTimeout(() => { els.toast.hidden = true; }, isError ? 6000 : 3500);
+  }
+
+  // --- add form --------------------------------------------------------------
+
+  function selectWaitChip() {
+    const v = els.wait.value;
+    document.querySelectorAll(".chip").forEach((c) => {
+      c.setAttribute("aria-pressed", String(c.dataset.wait === v));
+    });
+  }
+
+  function clampParty(n) {
+    return Math.min(30, Math.max(1, Number.isFinite(n) ? n : 1));
+  }
+
+  function showFormError(msg, field) {
+    els.formError.textContent = msg;
+    els.formError.hidden = !msg;
+    [els.name, els.phone, els.party, els.wait].forEach((f) => f.removeAttribute("aria-invalid"));
+    if (field) {
+      field.setAttribute("aria-invalid", "true");
+      field.focus();
+    }
+  }
+
+  function validateLocally() {
+    if (!els.name.value.trim()) return ["Enter the guest's name.", els.name];
+    const digits = els.phone.value.replace(/\D/g, "");
+    const intl = els.phone.value.trim().startsWith("+");
+    const okUs = digits.length === 10 || (digits.length === 11 && digits.startsWith("1"));
+    if (!(okUs || (intl && digits.length >= 8 && digits.length <= 15))) {
+      return ["Enter a 10-digit mobile number.", els.phone];
+    }
+    const party = Number(els.party.value);
+    if (!Number.isInteger(party) || party < 1 || party > 30) {
+      return ["Party size must be 1–30.", els.party];
+    }
+    const wait = Number(els.wait.value);
+    if (!Number.isInteger(wait) || wait < 0 || wait > 240) {
+      return ["Wait must be 0–240 minutes.", els.wait];
+    }
+    return null;
+  }
+
+  const FIELD_BY_NAME = () => ({
+    name: els.name, phone: els.phone, party_size: els.party, quoted_wait_minutes: els.wait,
+  });
+
+  async function onSubmit(ev) {
+    ev.preventDefault();
+    if (els.addBtn.disabled) return; // in flight: no duplicate adds on double-tap
+    const problem = validateLocally();
+    if (problem) return showFormError(...problem);
+    showFormError("");
+
+    const payload = {
+      location: state.location,
+      name: els.name.value.trim(),
+      phone: els.phone.value.trim(),
+      party_size: Number(els.party.value),
+      quoted_wait_minutes: Number(els.wait.value),
+    };
+    els.addBtn.disabled = true;
+    els.addBtn.textContent = "Adding…";
+    try {
+      const entry = await api("POST", "/api/waitlist", payload);
+      toast(`Added ${entry.name} · text sent`);
+      els.name.value = "";
+      els.phone.value = "";
+      els.party.value = "2";
+      els.name.focus();
+      state.entries = [...state.entries, entry];
+      render();
+      refresh();
+    } catch (err) {
+      if (err instanceof HttpError && err.status === 422) {
+        const first = err.body?.detail?.[0];
+        const field = first ? FIELD_BY_NAME()[first.loc?.[first.loc.length - 1]] : null;
+        showFormError(first?.msg?.replace(/^Value error, /, "") || "Please check the form.", field);
+      } else if (err instanceof NetworkError && err.timedOut) {
+        // The add may have reached the server. Refresh before anyone retries.
+        showFormError("No reply from the server. Check the list before trying again.");
+        refresh();
+      } else if (err instanceof NetworkError) {
+        showFormError("Couldn't reach the server. Check the Wi-Fi and try again.");
+      } else {
+        showFormError("Something went wrong. Please try again.");
+      }
+    } finally {
+      els.addBtn.disabled = false;
+      els.addBtn.textContent = "Add to waitlist";
+    }
+  }
+
+  // --- seat / no-show --------------------------------------------------------
+
+  function confirmNoShow(entry) {
+    const text = `${entry.name} (party of ${entry.party_size}) will be removed from the list and texted that their table was released.`;
+    if (typeof els.dialog.showModal !== "function") {
+      return Promise.resolve(window.confirm(`Mark as no-show?\n\n${text}`));
+    }
+    els.confirmBody.textContent = text;
+    return new Promise((resolve) => {
+      els.dialog.addEventListener(
+        "close",
+        () => resolve(els.dialog.returnValue === "ok"),
+        { once: true },
+      );
+      els.dialog.returnValue = "";
+      els.dialog.showModal();
+    });
+  }
+
+  async function onRowAction(ev) {
+    const btn = ev.target.closest("button[data-action]");
+    if (!btn) return;
+    const id = Number(btn.closest(".row").dataset.id);
+    const entry = state.entries.find((e) => e.id === id);
+    if (!entry || state.busy.has(id)) return;
+    const action = btn.dataset.action;
+
+    if (action === "no-show" && !(await confirmNoShow(entry))) return;
+
+    state.busy.add(id);
+    render();
+    try {
+      await api("PUT", `/api/waitlist/${id}/${action}`);
+      state.entries = state.entries.filter((e) => e.id !== id);
+      toast(action === "seat"
+        ? `Seated ${entry.name} · text sent`
+        : `${entry.name} marked no-show · text sent`);
+    } catch (err) {
+      if (err instanceof HttpError && (err.status === 409 || err.status === 404)) {
+        state.entries = state.entries.filter((e) => e.id !== id);
+        toast(`${entry.name} was already updated on another device.`);
+      } else if (err instanceof NetworkError) {
+        toast(`Couldn't reach the server. ${entry.name} is unchanged — try again.`, true);
+      } else {
+        toast("Something went wrong. Please try again.", true);
+      }
+    } finally {
+      state.busy.delete(id);
+      render();
+      refresh();
+    }
+  }
+
+  // --- wire up ---------------------------------------------------------------
+
+  document.querySelectorAll(".loc-btn").forEach((b) => {
+    b.addEventListener("click", () => setLocation(b.dataset.location));
+  });
+  document.querySelectorAll(".step").forEach((b) => {
+    b.addEventListener("click", () => {
+      els.party.value = clampParty(Number(els.party.value) + Number(b.dataset.step));
+    });
+  });
+  document.querySelectorAll(".chip").forEach((c) => {
+    c.addEventListener("click", () => {
+      els.wait.value = c.dataset.wait;
+      selectWaitChip();
+    });
+  });
+  els.wait.addEventListener("input", selectWaitChip);
+  els.form.addEventListener("submit", onSubmit);
+  els.queue.addEventListener("click", onRowAction);
+
+  // Refresh right away when the tablet wakes up or Wi-Fi comes back.
+  document.addEventListener("visibilitychange", () => {
+    if (document.visibilityState === "visible") refresh();
+  });
+  window.addEventListener("online", refresh);
+  window.addEventListener("offline", () => setOnline(false));
+  setInterval(() => { render(); updateSyncLabel(); }, TICK_MS);
+
+  setLocation(state.location);
+  selectWaitChip();
+  refresh();
+})();

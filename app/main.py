@@ -4,9 +4,12 @@ import logging
 import sys
 
 from fastapi import FastAPI
+from fastapi.staticfiles import StaticFiles
 
 from app.api import waitlist as waitlist_api
+from app.templating import STATIC_DIR
 from app.web import cancel as cancel_web
+from app.web import host as host_web
 
 
 def configure_logging() -> None:
@@ -24,6 +27,8 @@ def create_app() -> FastAPI:
     app = FastAPI(title="El Rocoto Waitlist", version="0.1.0")
     app.include_router(waitlist_api.router)
     app.include_router(cancel_web.router)
+    app.include_router(host_web.router)
+    app.mount("/static", StaticFiles(directory=STATIC_DIR), name="static")
 
     @app.get("/health")
     def health() -> dict[str, str]:
