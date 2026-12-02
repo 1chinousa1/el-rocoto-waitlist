@@ -1,4 +1,4 @@
-.PHONY: up down test lint fmt install
+.PHONY: up down logs test test-pg migrate revision lint fmt install
 
 install:
 	pip install -e ".[dev,twilio]"
@@ -9,8 +9,24 @@ up:
 down:
 	docker compose down
 
+logs:
+	docker compose logs -f app
+
+# Fast local run on in-memory SQLite
 test:
 	pytest --cov=app --cov-report=term-missing
+
+# Same suite against the compose Postgres (run `make up` first)
+test-pg:
+	TEST_DATABASE_URL=postgresql+psycopg://elrocoto:elrocoto@localhost:5432/elrocoto \
+		pytest --cov=app --cov-report=term-missing
+
+migrate:
+	docker compose run --rm app alembic upgrade head
+
+# Usage: make revision m="add reservations"
+revision:
+	docker compose run --rm app alembic revision -m "$(m)"
 
 lint:
 	ruff check .

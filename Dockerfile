@@ -9,6 +9,8 @@ WORKDIR /app
 COPY pyproject.toml ./
 COPY app ./app
 RUN pip install ".[twilio]"
+COPY alembic.ini ./
+COPY migrations ./migrations
 
 RUN useradd --create-home appuser
 USER appuser
