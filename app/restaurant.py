@@ -7,14 +7,36 @@ SMS formatting) reads from this module.
 from datetime import time
 from zoneinfo import ZoneInfo
 
+from app.models import Location
+
 # Both locations are in LA County.
 TIMEZONE = ZoneInfo("America/Los_Angeles")
 
-# First and last bookable seating time per weekday (Monday=0 ... Sunday=6), local time.
-# A day missing from this dict is closed for online reservations.
-# PLACEHOLDER hours: confirm with the restaurant.
-_DEFAULT_HOURS = (time(11, 0), time(20, 30))
-RESERVATION_HOURS: dict[int, tuple[time, time]] = dict.fromkeys(range(7), _DEFAULT_HOURS)
+# Opening hours per location and weekday (Monday=0 ... Sunday=6), local time:
+# (opens, closes). A weekday missing from a location is closed for online reservations.
+_MON_THU = (time(11, 0), time(20, 30))
+_FRI = (time(11, 0), time(21, 30))
+_SUN = (time(9, 30), time(20, 30))
+_WEEK = {0: _MON_THU, 1: _MON_THU, 2: _MON_THU, 3: _MON_THU, 4: _FRI, 6: _SUN}
+
+OPENING_HOURS: dict[Location, dict[int, tuple[time, time]]] = {
+    Location.cerritos: _WEEK | {5: (time(11, 0), time(21, 30))},
+    Location.gardena: _WEEK | {5: (time(9, 30), time(21, 30))},
+}
+
+# The latest online booking is this long before closing. (Staff bookings aren't limited.)
+LAST_BOOKING_BEFORE_CLOSE_MIN = 60
+
+
+def booking_window(location: Location, weekday: int) -> tuple[time, time] | None:
+    """First and last bookable seating time, or None if closed that weekday."""
+    hours = OPENING_HOURS[location].get(weekday)
+    if hours is None:
+        return None
+    opens, closes = hours
+    last = closes.hour * 60 + closes.minute - LAST_BOOKING_BEFORE_CLOSE_MIN
+    return opens, time(last // 60, last % 60)
+
 
 SLOT_MINUTES = 15  # bookable times fall on the quarter hour
 MIN_LEAD_MINUTES = 30  # earliest booking is this far from now

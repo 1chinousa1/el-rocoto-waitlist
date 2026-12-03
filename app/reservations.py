@@ -76,9 +76,9 @@ def format_date(dt_local: datetime | date) -> str:
     return f"{dt_local:%a}, {dt_local:%b} {dt_local.day}"
 
 
-def slots_for(day: date) -> list[time]:
+def slots_for(location: Location, day: date) -> list[time]:
     """Bookable seating times on a given local date (ignores lead time)."""
-    hours = restaurant.RESERVATION_HOURS.get(day.weekday())
+    hours = restaurant.booking_window(location, day.weekday())
     if hours is None:
         return []
     first, last = hours
@@ -94,7 +94,9 @@ def slots_for(day: date) -> list[time]:
 # --- validation -----------------------------------------------------------------
 
 
-def validate_booking(day: date, at: time, party_size: int, now: datetime) -> datetime:
+def validate_booking(
+    location: Location, day: date, at: time, party_size: int, now: datetime
+) -> datetime:
     """Check the booking rules and return the seating time in UTC."""
     if party_size > restaurant.MAX_ONLINE_PARTY_SIZE:
         raise BookingRuleError(
@@ -112,7 +114,7 @@ def validate_booking(day: date, at: time, party_size: int, now: datetime) -> dat
             "too_far",
         )
 
-    hours = restaurant.RESERVATION_HOURS.get(day.weekday())
+    hours = restaurant.booking_window(location, day.weekday())
     if hours is None:
         raise BookingRuleError(
             f"We don't take online reservations on {day:%A}s. Please pick another day.",

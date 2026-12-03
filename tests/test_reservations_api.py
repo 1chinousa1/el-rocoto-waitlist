@@ -77,7 +77,7 @@ def test_create_makes_pending_hold_and_texts_code(client, sms, db_session):
     [
         ({"party_size": 13}, "call"),
         ({"date": "2026-12-01"}, "passed"),
-        ({"time": "22:00"}, "available from 11:00 AM to 8:30 PM"),
+        ({"time": "22:00"}, "available from 11:00 AM to 7:30 PM"),
         ({"time": "19:20"}, "15-minute"),
         ({"time": "10:15"}, "available from"),
     ],
@@ -213,7 +213,7 @@ def test_staff_list_shows_only_confirmed_for_today_in_order(client, sms):
     def code_from_sms_for(spy):
         return re.search(r"code is (\d{6})", spy.sent[-1].body).group(1)
 
-    confirm(name="Late", time="20:00", phone="310-555-0001")
+    confirm(name="Late", time="19:30", phone="310-555-0001")
     confirm(name="Early", time="12:00", phone="310-555-0002")
     confirm(name="Cerritos", location="cerritos", phone="310-555-0003")
     confirm(name="Tomorrow", date="2026-12-03", phone="310-555-0004")

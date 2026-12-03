@@ -32,7 +32,7 @@
   }
 
   function slotsFor(isoDate) {
-    const hours = rules.hours[String(pyWeekday(isoDate))];
+    const hours = rules.hours[form.elements.location.value][String(pyWeekday(isoDate))];
     if (!hours) return [];
     let start = toMinutes(hours[0]);
     const end = toMinutes(hours[1]);
@@ -137,6 +137,10 @@
     dateEl.value = next.toISOString().slice(0, 10);
   }
   dateEl.addEventListener("change", fillTimes);
+  // Hours differ by location (e.g. Saturday opening).
+  form.querySelectorAll('input[name="location"]').forEach((r) => {
+    r.addEventListener("change", fillTimes);
+  });
   partyEl.addEventListener("change", onPartyChange);
   form.addEventListener("submit", onSubmit);
   fillTimes();

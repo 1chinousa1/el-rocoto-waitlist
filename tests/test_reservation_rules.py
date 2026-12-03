@@ -6,12 +6,13 @@ import pytest
 
 from app import reservations as r
 from app import restaurant
-from app.models import ReservationStatus
+from app.models import Location, ReservationStatus
 from app.ratelimit import ReservationLimiters, SlidingWindowLimiter
 from tests.conftest import FROZEN_NOW
 
 TODAY = date(2026, 12, 2)  # Wednesday, LA
 NOW = FROZEN_NOW  # 10:00 AM LA
+LOC = Location.gardena
 
 
 # --- time helpers -----------------------------------------------------------------
@@ -51,26 +52,46 @@ def test_format_date():
 
 
 def test_slots_follow_hours_and_step():
-    slots = r.slots_for(TODAY)
-    first, last = restaurant.RESERVATION_HOURS[TODAY.weekday()]
+    slots = r.slots_for(LOC, TODAY)
+    first, last = restaurant.booking_window(LOC, TODAY.weekday())
     assert slots[0] == first and slots[-1] == last
     assert all(s.minute % restaurant.SLOT_MINUTES == 0 for s in slots)
 
 
 def test_slots_empty_on_closed_day(monkeypatch):
-    monkeypatch.delitem(restaurant.RESERVATION_HOURS, TODAY.weekday())
-    assert r.slots_for(TODAY) == []
+    monkeypatch.delitem(restaurant.OPENING_HOURS[LOC], TODAY.weekday())
+    assert r.slots_for(LOC, TODAY) == []
+
+
+@pytest.mark.parametrize(
+    "location,day,first,last",
+    [
+        # Mon-Thu 11:00-8:30, Fri 11:00-9:30, Sun 9:30-8:30; last booking 1 h before close.
+        (Location.cerritos, date(2026, 12, 7), time(11, 0), time(19, 30)),  # Mon
+        (Location.gardena, date(2026, 12, 10), time(11, 0), time(19, 30)),  # Thu
+        (Location.cerritos, date(2026, 12, 4), time(11, 0), time(20, 30)),  # Fri
+        (Location.cerritos, date(2026, 12, 5), time(11, 0), time(20, 30)),  # Sat
+        (Location.gardena, date(2026, 12, 5), time(9, 30), time(20, 30)),  # Sat
+        (Location.cerritos, date(2026, 12, 6), time(9, 30), time(19, 30)),  # Sun
+        (Location.gardena, date(2026, 12, 6), time(9, 30), time(19, 30)),  # Sun
+    ],
+)
+def test_real_booking_hours(location, day, first, last):
+    slots = r.slots_for(location, day)
+    assert (slots[0], slots[-1]) == (first, last)
 
 
 # --- booking rules ----------------------------------------------------------------
 
 
 def test_valid_booking_returns_utc():
-    assert r.validate_booking(TODAY, time(19, 0), 4, NOW) == datetime(2026, 12, 3, 3, 0, tzinfo=UTC)
+    assert r.validate_booking(LOC, TODAY, time(19, 0), 4, NOW) == datetime(
+        2026, 12, 3, 3, 0, tzinfo=UTC
+    )
 
 
 def test_max_party_allowed():
-    r.validate_booking(TODAY, time(19, 0), restaurant.MAX_ONLINE_PARTY_SIZE, NOW)
+    r.validate_booking(LOC, TODAY, time(19, 0), restaurant.MAX_ONLINE_PARTY_SIZE, NOW)
 
 
 @pytest.mark.parametrize(
@@ -86,7 +107,7 @@ def test_max_party_allowed():
 )
 def test_booking_rule_violations(day, at, party, code):
     with pytest.raises(r.BookingRuleError) as exc:
-        r.validate_booking(day, at, party, NOW)
+        r.validate_booking(LOC, day, at, party, NOW)
     assert exc.value.code == code
     assert exc.value.message  # guest-facing text
 
@@ -94,21 +115,21 @@ def test_booking_rule_violations(day, at, party, code):
 def test_too_soon_respects_lead_time():
     now = datetime(2026, 12, 2, 19, 50, tzinfo=UTC)  # 11:50 AM LA
     with pytest.raises(r.BookingRuleError) as exc:
-        r.validate_booking(TODAY, time(12, 0), 2, now)
+        r.validate_booking(LOC, TODAY, time(12, 0), 2, now)
     assert exc.value.code == "too_soon"
-    r.validate_booking(TODAY, time(12, 30), 2, now)  # 40 min out is fine
+    r.validate_booking(LOC, TODAY, time(12, 30), 2, now)  # 40 min out is fine
 
 
 def test_party_too_large_message_says_call():
     with pytest.raises(r.BookingRuleError) as exc:
-        r.validate_booking(TODAY, time(19, 0), 20, NOW)
+        r.validate_booking(LOC, TODAY, time(19, 0), 20, NOW)
     assert "call" in exc.value.message
 
 
 def test_closed_day(monkeypatch):
-    monkeypatch.delitem(restaurant.RESERVATION_HOURS, TODAY.weekday())
+    monkeypatch.delitem(restaurant.OPENING_HOURS[LOC], TODAY.weekday())
     with pytest.raises(r.BookingRuleError) as exc:
-        r.validate_booking(TODAY, time(19, 0), 2, NOW)
+        r.validate_booking(LOC, TODAY, time(19, 0), 2, NOW)
     assert exc.value.code == "closed"
 
 

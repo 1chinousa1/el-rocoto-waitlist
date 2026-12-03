@@ -157,7 +157,7 @@ The booking page is public, so a reservation only counts once the guest proves t
 | Rule | Value |
 | --- | --- |
 | Time zone | `America/Los_Angeles` |
-| Bookable seating times | 11:00 AM – 8:30 PM every day, both locations (**placeholder hours, confirm with the restaurant**) |
+| Bookable seating times | From opening until 1 hour before closing. Mon–Thu 11:00 AM – 7:30 PM, Fri 11:00 AM – 8:30 PM, Sat 8:30 PM last (Cerritos from 11:00 AM, Gardena from 9:30 AM), Sun 9:30 AM – 7:30 PM |
 | Time steps | every 15 minutes |
 | Earliest booking | 30 minutes from now |
 | Furthest booking | 60 days ahead |
@@ -165,8 +165,9 @@ The booking page is public, so a reservation only counts once the guest proves t
 | Code lifetime / attempts | 15 minutes / 5 tries |
 | Rate limits | 3 per phone per hour, 10 per IP per hour |
 
-Remove a weekday from `RESERVATION_HOURS` to close online booking that day; give a day different
-hours by changing its tuple. Times are stored in UTC and shown in LA time; DST is handled by
+Edit opening and closing times per location in `OPENING_HOURS` (remove a weekday to close online
+booking that day); `LAST_BOOKING_BEFORE_CLOSE_MIN` sets how late guests can book. Staff bookings
+from `/host` aren't limited by these. Times are stored in UTC and shown in LA time; DST is handled by
 `zoneinfo`.
 
 ### Reservation API

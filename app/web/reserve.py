@@ -47,9 +47,13 @@ def reserve_form(
     request: Request, now: NowDep, location: Annotated[Location | None, Query()] = None
 ):
     today = res_logic.today_local(now)
+    # {location: {weekday: [first, last bookable time]}}
     hours = {
-        str(weekday): [first.strftime("%H:%M"), last.strftime("%H:%M")]
-        for weekday, (first, last) in restaurant.RESERVATION_HOURS.items()
+        loc.value: {
+            str(weekday): [t.strftime("%H:%M") for t in restaurant.booking_window(loc, weekday)]
+            for weekday in restaurant.OPENING_HOURS[loc]
+        }
+        for loc in Location
     }
     return _render(
         request,

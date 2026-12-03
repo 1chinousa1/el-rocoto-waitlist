@@ -73,7 +73,9 @@ def create_reservation(
     background: BackgroundTasks,
 ):
     try:
-        reserved_for = res_logic.validate_booking(data.date, data.time, data.party_size, now)
+        reserved_for = res_logic.validate_booking(
+            data.location, data.date, data.time, data.party_size, now
+        )
     except res_logic.BookingRuleError as exc:
         raise HTTPException(status.HTTP_422_UNPROCESSABLE_ENTITY, exc.message) from exc
 
