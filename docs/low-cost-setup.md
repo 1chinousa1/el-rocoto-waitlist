@@ -38,13 +38,13 @@ Commands are for PowerShell on this PC, run from the project folder.
    Close and reopen the terminal, then sign in:
 
    ```powershell
-   fly auth login
+   flyctl auth login
    ```
 
 3. Create the app from the existing config (don't let it overwrite `fly.toml`):
 
    ```powershell
-   fly launch --no-deploy --copy-config --name el-rocoto-waitlist --region lax
+   flyctl launch --no-deploy --copy-config --name el-rocoto-waitlist --region lax
    ```
 
 ## 2. Free database on Neon
@@ -60,7 +60,7 @@ Commands are for PowerShell on this PC, run from the project folder.
 3. Save it as a Fly secret (paste your string between the quotes):
 
    ```powershell
-   fly secrets set "DATABASE_URL=postgresql://...neon.tech/neondb?sslmode=require"
+   flyctl secrets set "DATABASE_URL=postgresql://...neon.tech/neondb?sslmode=require"
    ```
 
 The free tier pauses the database after a few minutes with no traffic. The first request after a
@@ -72,13 +72,13 @@ The host screen stays locked on a public address until a PIN is set. Pick your o
 (not 123456 or the street number) and replace the zeros:
 
 ```powershell
-fly secrets set STAFF_PIN=000000
+flyctl secrets set STAFF_PIN=000000
 ```
 
 Then add the random key that signs the tablets' sign-in:
 
 ```powershell
-fly secrets set "SECRET_KEY=$([guid]::NewGuid().ToString('N') + [guid]::NewGuid().ToString('N'))"
+flyctl secrets set "SECRET_KEY=$([guid]::NewGuid().ToString('N') + [guid]::NewGuid().ToString('N'))"
 ```
 
 Staff type the PIN once per tablet; it stays signed in for 30 days. To change the PIN, run the
@@ -87,23 +87,23 @@ first command again with the new one, which signs every tablet out.
 ## 3. First deploy (texts still only logged)
 
 ```powershell
-fly deploy
+flyctl deploy
 ```
 
 This builds the image, creates the tables, and starts the app. Check it:
 
 ```powershell
-fly status
+flyctl status
 ```
 
 Open <https://el-rocoto-waitlist.fly.dev/host> on the tablet. Until the custom domain is ready
 (step 6), make the links in texts use the Fly address:
 
 ```powershell
-fly deploy --env PUBLIC_BASE_URL=https://el-rocoto-waitlist.fly.dev
+flyctl deploy --env PUBLIC_BASE_URL=https://el-rocoto-waitlist.fly.dev
 ```
 
-No Twilio keys are set yet, so texts only appear in `fly logs`. That's a safe way to try
+No Twilio keys are set yet, so texts only appear in `flyctl logs`. That's a safe way to try
 everything first.
 
 ## 4. Twilio toll-free number
@@ -130,17 +130,17 @@ business days.
 ## 5. Turn on real texts
 
 ```powershell
-fly secrets set TWILIO_ACCOUNT_SID=AC... TWILIO_AUTH_TOKEN=... TWILIO_FROM_NUMBER=+18885550000
+flyctl secrets set TWILIO_ACCOUNT_SID=AC... TWILIO_AUTH_TOKEN=... TWILIO_FROM_NUMBER=+18885550000
 ```
 
-Setting secrets restarts the app. `fly logs` should show `SMS sender: TwilioSender`. Add yourself
+Setting secrets restarts the app. `flyctl logs` should show `SMS sender: TwilioSender`. Add yourself
 to the waitlist with your own phone and tap **Seat**; you should get the "table ready" text.
 
 ## 6. Custom domain
 
 ```powershell
-fly certs add waitlist.elrocoto.app
-fly certs show waitlist.elrocoto.app
+flyctl certs add waitlist.elrocoto.app
+flyctl certs show waitlist.elrocoto.app
 ```
 
 `certs show` lists the DNS records to add where `elrocoto.app` is managed (usually the company
@@ -148,7 +148,7 @@ you bought the domain from). Once they're added and the certificate shows as iss
 the domain from `fly.toml`:
 
 ```powershell
-fly deploy
+flyctl deploy
 ```
 
 Then:
@@ -159,7 +159,7 @@ Then:
 ## 7. Automatic deploys from GitHub
 
 ```powershell
-fly tokens create deploy
+flyctl tokens create deploy
 ```
 
 Copy the token it prints, then save it in the GitHub repo:
@@ -174,7 +174,7 @@ Copy the token it prints, then save it in the GitHub repo:
 
 ## Day to day
 
-- **Logs:** `fly logs` (each text shows as sent, skipped, or failed).
+- **Logs:** `flyctl logs` (each text shows as sent, skipped, or failed).
 - **Bills:** Fly → Billing; Twilio → Usage. Most of the cost is texts, so that's where to look first.
-- **Stop everything:** `fly scale count 0` stops the app (the database stays). `fly scale count 1`
+- **Stop everything:** `flyctl scale count 0` stops the app (the database stays). `flyctl scale count 1`
   starts it again.
