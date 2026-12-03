@@ -1,0 +1,62 @@
+{% extends "customer_base.html" %}
+{% block title %}Reserve a table · El Rocoto{% endblock %}
+{% block content %}
+  <h1>Reserve a table</h1>
+  <p class="muted">We'll text you a 6-digit code to confirm.</p>
+
+  <form id="reserve-form" novalidate autocomplete="on">
+    <fieldset>
+      <legend>Location</legend>
+      <div class="seg">
+        {% for loc in locations %}
+          <input type="radio" name="location" id="loc-{{ loc.value }}" value="{{ loc.value }}"
+                 {% if selected_location == loc.value or (not selected_location and loop.first) %}checked{% endif %}>
+          <label for="loc-{{ loc.value }}">{{ loc.display_name }}</label>
+        {% endfor %}
+      </div>
+    </fieldset>
+
+    <div class="row2">
+      <label class="field">
+        <span>Date</span>
+        <input type="date" name="date" id="f-date" required min="{{ min_date }}" max="{{ max_date }}">
+      </label>
+      <label class="field">
+        <span>Time</span>
+        <select name="time" id="f-time" required disabled>
+          <option value="">Pick a date</option>
+        </select>
+      </label>
+    </div>
+
+    <label class="field">
+      <span>Party size</span>
+      <select name="party_size" id="f-party" required>
+        {% for n in range(1, max_party + 1) %}
+          <option value="{{ n }}" {% if n == 2 %}selected{% endif %}>{{ n }} {{ "guest" if n == 1 else "guests" }}</option>
+        {% endfor %}
+        <option value="{{ max_party + 1 }}">{{ max_party + 1 }}+ guests</option>
+      </select>
+    </label>
+    <p class="note" id="big-party" hidden>
+      For parties larger than {{ max_party }}, please call the restaurant and we'll be happy to set you up.
+    </p>
+
+    <label class="field">
+      <span>Name</span>
+      <input name="name" id="f-name" required maxlength="80" autocomplete="name" autocapitalize="words">
+    </label>
+    <label class="field">
+      <span>Mobile phone</span>
+      <input name="phone" id="f-phone" type="tel" inputmode="tel" required autocomplete="tel"
+             placeholder="(562) 555-1234">
+    </label>
+
+    <p class="error" id="form-error" role="alert" hidden></p>
+    <button class="btn btn-danger" type="submit" id="submit-btn">Text me a code</button>
+  </form>
+{% endblock %}
+{% block scripts %}
+  <script id="rules" type="application/json">{{ rules | tojson }}</script>
+  <script src="/static/reserve.js" defer></script>
+{% endblock %}

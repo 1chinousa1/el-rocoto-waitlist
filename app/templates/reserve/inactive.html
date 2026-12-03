@@ -1,0 +1,11 @@
+{% extends "customer_base.html" %}
+{% block title %}Reservation no longer active · El Rocoto{% endblock %}
+{% block content %}
+  <h1>This reservation is no longer active</h1>
+  {% if res.status.value == "seated" %}
+    <p>Hi {{ res.name }}, it looks like your party has already been seated. ¡Buen provecho!</p>
+  {% else %}
+    <p>Hi {{ res.name }}, your {{ date }} {{ time }} table was released by the restaurant.</p>
+  {% endif %}
+  <p class="muted">Questions? Please call El Rocoto {{ res.location.display_name }}.</p>
+{% endblock %}

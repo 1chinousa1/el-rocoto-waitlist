@@ -1,0 +1,16 @@
+{% extends "customer_base.html" %}
+{% block title %}Cancel your reservation? · El Rocoto{% endblock %}
+{% block content %}
+  <h1>Cancel your reservation?</h1>
+  <p>Hi {{ res.name }} — you have a table at El Rocoto {{ res.location.display_name }}:</p>
+  <ul class="summary">
+    <li><strong>{{ date }} at {{ time }}</strong></li>
+    <li>Party of {{ res.party_size }}</li>
+  </ul>
+  <div class="actions">
+    <form method="post" action="/r/{{ token }}">
+      <button class="btn btn-danger" type="submit">Yes, cancel my reservation</button>
+    </form>
+    <a class="btn" href="/reserve/verify/{{ token }}">No, keep it</a>
+  </div>
+{% endblock %}

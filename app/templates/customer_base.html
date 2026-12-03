@@ -24,6 +24,30 @@
            background: #fff; color: var(--ink); }
     .btn-danger { background: var(--red); border-color: var(--red); color: #fff; }
     form { margin: 0; }
+    .field { display: block; margin-bottom: 1rem; }
+    .field > span, legend { display: block; font-size: .9rem; font-weight: 600; color: var(--muted);
+                            margin-bottom: .35rem; padding: 0; }
+    fieldset { border: 0; margin: 0 0 1rem; padding: 0; }
+    .field input, .field select {
+      width: 100%; min-height: 52px; padding: 0 .85rem; font: inherit; color: inherit;
+      border: 2px solid #e7dfd7; border-radius: 10px; background: #fff;
+    }
+    .field input:focus, .field select:focus { outline: none; border-color: var(--ink); }
+    .field input[aria-invalid="true"] { border-color: var(--red); }
+    .row2 { display: grid; grid-template-columns: 1fr 1fr; gap: .75rem; }
+    .seg { display: grid; grid-template-columns: 1fr 1fr; gap: .5rem; }
+    .seg input { position: absolute; opacity: 0; pointer-events: none; }
+    .seg label { display: grid; place-items: center; min-height: 52px; border: 2px solid #e7dfd7;
+                 border-radius: 10px; font-weight: 600; cursor: pointer; }
+    .seg input:checked + label { border-color: var(--ink); background: var(--ink); color: #fff; }
+    .seg input:focus-visible + label { outline: 3px solid var(--red); outline-offset: 2px; }
+    .error { color: var(--red); font-weight: 600; margin: 0 0 1rem; }
+    .note { background: var(--bg); border-radius: 10px; padding: .75rem 1rem; }
+    .code-input { font-size: 2rem !important; letter-spacing: .4em; text-align: center;
+                  font-variant-numeric: tabular-nums; }
+    .btn:disabled { opacity: .55; cursor: progress; }
+    .summary { margin: 0 0 1rem; padding: 0; list-style: none; }
+    .summary li { padding: .2rem 0; }
   </style>
 </head>
 <body>
@@ -33,5 +57,6 @@
       {% block content %}{% endblock %}
     </div>
   </main>
+  {% block scripts %}{% endblock %}
 </body>
 </html>

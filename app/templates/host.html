@@ -26,7 +26,16 @@
     Can't reach the server — check the Wi-Fi. The list below may be out of date; retrying automatically.
   </div>
 
-  <main class="layout">
+  <nav class="view-tabs" role="tablist" aria-label="View">
+    <button type="button" role="tab" class="view-btn" data-view="waitlist" aria-selected="true">
+      Waitlist <span class="count" data-view-count="waitlist">–</span>
+    </button>
+    <button type="button" role="tab" class="view-btn" data-view="reservations" aria-selected="false">
+      Reservations today <span class="count" data-view-count="reservations">–</span>
+    </button>
+  </nav>
+
+  <main class="layout" id="waitlist-view">
     <section class="panel add-panel" aria-labelledby="add-title">
       <h2 id="add-title">Add walk-in <span class="add-loc" id="add-loc"></span></h2>
       <form id="add-form" novalidate autocomplete="off">
@@ -74,6 +83,14 @@
     </section>
   </main>
 
+  <main class="layout layout-single" id="reservations-view" hidden>
+    <section class="panel" aria-labelledby="res-title">
+      <h2 id="res-title">Confirmed reservations today <span class="muted" id="res-loc"></span></h2>
+      <ol class="queue queue-res" id="res-list" aria-live="polite"></ol>
+      <p class="empty" id="res-empty" hidden>No reservations left today.</p>
+    </section>
+  </main>
+
   <dialog id="confirm-dialog">
     <form method="dialog">
       <h3 id="confirm-title">Mark as no-show?</h3>
@@ -96,6 +113,23 @@
       <div class="wait">
         <div class="waited"></div>
         <div class="quoted"></div>
+      </div>
+      <div class="actions">
+        <button type="button" class="btn btn-seat" data-action="seat">Seat</button>
+        <button type="button" class="btn btn-ghost" data-action="no-show">No-show</button>
+      </div>
+    </li>
+  </template>
+
+  <template id="res-row-tpl">
+    <li class="row">
+      <div class="who">
+        <div class="name"></div>
+        <div class="meta"><span class="party"></span> · <span class="phone"></span></div>
+      </div>
+      <div class="wait">
+        <div class="waited res-time"></div>
+        <div class="quoted res-late"></div>
       </div>
       <div class="actions">
         <button type="button" class="btn btn-seat" data-action="seat">Seat</button>

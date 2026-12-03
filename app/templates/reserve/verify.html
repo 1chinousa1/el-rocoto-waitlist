@@ -1,0 +1,42 @@
+{% extends "customer_base.html" %}
+{% block title %}Confirm your reservation · El Rocoto{% endblock %}
+{% block content %}
+  {% if state == "enter_code" %}
+    <h1>Enter your code</h1>
+    <p>We texted a 6-digit code to the number ending in <strong>{{ phone_last4 }}</strong>.</p>
+    <ul class="summary muted">
+      <li>El Rocoto {{ res.location.display_name }}</li>
+      <li>{{ date }} at {{ time }} · party of {{ res.party_size }}</li>
+    </ul>
+    <form id="verify-form" data-token="{{ token }}" novalidate>
+      <label class="field">
+        <span>Confirmation code</span>
+        <input id="f-code" class="code-input" name="code" inputmode="numeric" pattern="[0-9]*"
+               maxlength="6" autocomplete="one-time-code" required autofocus>
+      </label>
+      <p class="error" id="form-error" role="alert" hidden></p>
+      <button class="btn btn-danger" type="submit" id="verify-btn">Confirm my table</button>
+    </form>
+    <p class="muted" style="margin-top:1rem">The code expires {{ ttl_minutes }} minutes after you
+      booked. Didn't get it? <a href="/reserve?location={{ res.location.value }}">Start over</a>.</p>
+  {% elif state == "confirmed" %}
+    <h1>You're confirmed! 🎉</h1>
+    <p>See you at El Rocoto {{ res.location.display_name }}, {{ res.name }}.</p>
+    <ul class="summary">
+      <li><strong>{{ date }} at {{ time }}</strong></li>
+      <li>Party of {{ res.party_size }}</li>
+    </ul>
+    <p class="muted">We texted you a confirmation with a link in case you need to cancel.</p>
+  {% elif state == "expired" %}
+    <h1>This code has expired</h1>
+    <p>We hold unconfirmed reservations for {{ ttl_minutes }} minutes, so this one was released.</p>
+    <div class="actions"><a class="btn btn-danger" href="/reserve?location={{ res.location.value }}">Book again</a></div>
+  {% else %}
+    <h1>This reservation is no longer active</h1>
+    <p>It may have been cancelled or released.</p>
+    <div class="actions"><a class="btn btn-danger" href="/reserve?location={{ res.location.value }}">Book a new table</a></div>
+  {% endif %}
+{% endblock %}
+{% block scripts %}
+  {% if state == "enter_code" %}<script src="/static/reserve-verify.js" defer></script>{% endif %}
+{% endblock %}

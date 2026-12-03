@@ -28,14 +28,26 @@
     addBtn: $("add-btn"),
     dialog: $("confirm-dialog"),
     confirmBody: $("confirm-body"),
+    confirmTitle: $("confirm-title"),
     toast: $("toast"),
+    resList: $("res-list"),
+    resEmpty: $("res-empty"),
+    resRowTpl: $("res-row-tpl"),
+    resLoc: $("res-loc"),
+    waitlistView: $("waitlist-view"),
+    reservationsView: $("reservations-view"),
   };
+
+  const VIEWS = ["waitlist", "reservations"];
 
   const state = {
     location: pickInitialLocation(),
+    view: VIEWS.includes(new URL(location.href).searchParams.get("view"))
+      ? new URL(location.href).searchParams.get("view") : "waitlist",
     entries: [], // all waiting entries, both locations
+    reservations: [], // today's confirmed reservations, both locations
     fetchedAt: 0, // Date.now() of the last good refresh
-    busy: new Set(), // entry ids with a request in flight
+    busy: new Set(), // "waitlist:12" / "reservations:3" keys with a request in flight
     refreshing: false,
     refreshTimer: null,
   };
@@ -101,6 +113,21 @@
     });
     els.listLoc.textContent = `· ${LOCATIONS[loc]}`;
     els.addLoc.textContent = `· ${LOCATIONS[loc]}`;
+    els.resLoc.textContent = `· ${LOCATIONS[loc]}`;
+    render();
+  }
+
+  function setView(view) {
+    state.view = view;
+    const url = new URL(location.href);
+    if (view === "waitlist") url.searchParams.delete("view");
+    else url.searchParams.set("view", view);
+    history.replaceState(null, "", url);
+    document.querySelectorAll(".view-btn").forEach((b) => {
+      b.setAttribute("aria-selected", String(b.dataset.view === view));
+    });
+    els.waitlistView.hidden = view !== "waitlist";
+    els.reservationsView.hidden = view !== "reservations";
     render();
   }
 
@@ -111,7 +138,10 @@
     state.refreshing = true;
     clearTimeout(state.refreshTimer);
     try {
-      state.entries = await api("GET", "/api/waitlist");
+      [state.entries, state.reservations] = await Promise.all([
+        api("GET", "/api/waitlist"),
+        api("GET", "/api/reservations"),
+      ]);
       state.fetchedAt = Date.now();
       setOnline(true);
       render();
@@ -157,25 +187,47 @@
     return m ? `(${m[1]}) ${m[2]}-${m[3]}` : e164;
   }
 
+  const LATE_GRACE_MIN = 15; // reservations turn red this long after their time
+
+  function minutesUntil(iso) {
+    return Math.round((Date.parse(iso) - Date.now()) / 60000);
+  }
+
+  function itemsFor(view) {
+    const list = view === "waitlist" ? state.entries : state.reservations;
+    return list.filter((e) => e.location === state.location);
+  }
+
   function render() {
+    // Location badges count the current view; view badges count the current location.
+    const list = state.view === "waitlist" ? state.entries : state.reservations;
     for (const loc of Object.keys(LOCATIONS)) {
-      const n = state.entries.filter((e) => e.location === loc).length;
       const badge = document.querySelector(`[data-count-for="${loc}"]`);
-      if (badge) badge.textContent = String(n);
+      if (badge) badge.textContent = String(list.filter((e) => e.location === loc).length);
     }
+    for (const view of VIEWS) {
+      const badge = document.querySelector(`[data-view-count="${view}"]`);
+      if (badge) badge.textContent = String(itemsFor(view).length);
+    }
+    renderWaitlist();
+    renderReservations();
+  }
 
-    const rows = state.entries.filter((e) => e.location === state.location);
+  // Only rebuild a list when what's on screen would change. Rebuilding on every
+  // refresh swaps the buttons out from under a finger mid-tap and the tap is lost.
+  const signatures = { waitlist: "", reservations: "" };
+  function changed(view, signature) {
+    if (signatures[view] === signature) return false;
+    signatures[view] = signature;
+    return true;
+  }
+
+  function renderWaitlist() {
+    const rows = itemsFor("waitlist");
     els.empty.hidden = rows.length > 0 || !state.fetchedAt;
-
-    // Only rebuild the list when what's on screen would change. Rebuilding on every
-    // refresh swaps the buttons out from under a finger mid-tap and the tap is lost.
-    const signature = JSON.stringify([
-      state.location,
-      rows.map((e) => [e.id, e.name, e.party_size, e.phone, e.quoted_wait_minutes,
-        waitedNow(e), state.busy.has(e.id)]),
-    ]);
-    if (signature === lastSignature) return;
-    lastSignature = signature;
+    const sig = JSON.stringify([state.location, rows.map((e) => [e.id, e.name, e.party_size,
+      e.phone, e.quoted_wait_minutes, waitedNow(e), state.busy.has(`waitlist:${e.id}`)])]);
+    if (!changed("waitlist", sig)) return;
 
     const frag = document.createDocumentFragment();
     for (const entry of rows) {
@@ -188,12 +240,36 @@
       li.querySelector(".waited").textContent = `${waited} min`;
       li.querySelector(".quoted").textContent = `quoted ${entry.quoted_wait_minutes}`;
       li.classList.toggle("over", waited > entry.quoted_wait_minutes);
-      li.classList.toggle("busy", state.busy.has(entry.id));
+      li.classList.toggle("busy", state.busy.has(`waitlist:${entry.id}`));
       frag.appendChild(li);
     }
     els.queue.replaceChildren(frag);
   }
-  let lastSignature = "";
+
+  function renderReservations() {
+    const rows = itemsFor("reservations");
+    els.resEmpty.hidden = rows.length > 0 || !state.fetchedAt;
+    const sig = JSON.stringify([state.location, rows.map((r) => [r.id, r.name, r.party_size,
+      r.phone, r.local_time, minutesUntil(r.reserved_for), state.busy.has(`reservations:${r.id}`)])]);
+    if (!changed("reservations", sig)) return;
+
+    const frag = document.createDocumentFragment();
+    for (const r of rows) {
+      const li = els.resRowTpl.content.firstElementChild.cloneNode(true);
+      const until = minutesUntil(r.reserved_for);
+      li.dataset.id = r.id;
+      li.querySelector(".name").textContent = r.name;
+      li.querySelector(".party").textContent = `Party of ${r.party_size}`;
+      li.querySelector(".phone").textContent = formatPhone(r.phone);
+      li.querySelector(".res-time").textContent = r.local_time;
+      li.querySelector(".res-late").textContent =
+        until > 0 ? `in ${until} min` : until === 0 ? "now" : `${-until} min late`;
+      li.classList.toggle("over", -until >= LATE_GRACE_MIN);
+      li.classList.toggle("busy", state.busy.has(`reservations:${r.id}`));
+      frag.appendChild(li);
+    }
+    els.resList.replaceChildren(frag);
+  }
 
   // --- toasts ----------------------------------------------------------------
 
@@ -301,8 +377,10 @@
 
   // --- seat / no-show --------------------------------------------------------
 
-  function confirmNoShow(entry) {
-    const text = `${entry.name} (party of ${entry.party_size}) will be removed from the list and texted that their table was released.`;
+  function confirmNoShow(entry, kind) {
+    const text = kind === "waitlist"
+      ? `${entry.name} (party of ${entry.party_size}) will be removed from the list and texted that their table was released.`
+      : `${entry.name}'s ${entry.local_time} reservation (party of ${entry.party_size}) will be marked as a no-show.`;
     if (typeof els.dialog.showModal !== "function") {
       return Promise.resolve(window.confirm(`Mark as no-show?\n\n${text}`));
     }
@@ -318,27 +396,32 @@
     });
   }
 
-  async function onRowAction(ev) {
+  // kind: "waitlist" or "reservations" (matches the API path and the state key)
+  async function onRowAction(ev, kind) {
     const btn = ev.target.closest("button[data-action]");
     if (!btn) return;
     const id = Number(btn.closest(".row").dataset.id);
-    const entry = state.entries.find((e) => e.id === id);
-    if (!entry || state.busy.has(id)) return;
+    const listKey = kind === "waitlist" ? "entries" : "reservations";
+    const entry = state[listKey].find((e) => e.id === id);
+    const busyKey = `${kind}:${id}`;
+    if (!entry || state.busy.has(busyKey)) return;
     const action = btn.dataset.action;
+    const texts = kind === "waitlist" ? " · text sent" : "";
 
-    if (action === "no-show" && !(await confirmNoShow(entry))) return;
+    if (action === "no-show" && !(await confirmNoShow(entry, kind))) return;
 
-    state.busy.add(id);
+    const drop = () => { state[listKey] = state[listKey].filter((e) => e.id !== id); };
+    state.busy.add(busyKey);
     render();
     try {
-      await api("PUT", `/api/waitlist/${id}/${action}`);
-      state.entries = state.entries.filter((e) => e.id !== id);
+      await api("PUT", `/api/${kind}/${id}/${action}`);
+      drop();
       toast(action === "seat"
-        ? `Seated ${entry.name} · text sent`
-        : `${entry.name} marked no-show · text sent`);
+        ? `Seated ${entry.name}${texts}`
+        : `${entry.name} marked no-show${texts}`);
     } catch (err) {
       if (err instanceof HttpError && (err.status === 409 || err.status === 404)) {
-        state.entries = state.entries.filter((e) => e.id !== id);
+        drop();
         toast(`${entry.name} was already updated on another device.`);
       } else if (err instanceof NetworkError) {
         toast(`Couldn't reach the server. ${entry.name} is unchanged — try again.`, true);
@@ -346,7 +429,7 @@
         toast("Something went wrong. Please try again.", true);
       }
     } finally {
-      state.busy.delete(id);
+      state.busy.delete(busyKey);
       render();
       refresh();
     }
@@ -370,7 +453,11 @@
   });
   els.wait.addEventListener("input", selectWaitChip);
   els.form.addEventListener("submit", onSubmit);
-  els.queue.addEventListener("click", onRowAction);
+  els.queue.addEventListener("click", (ev) => onRowAction(ev, "waitlist"));
+  els.resList.addEventListener("click", (ev) => onRowAction(ev, "reservations"));
+  document.querySelectorAll(".view-btn").forEach((b) => {
+    b.addEventListener("click", () => setView(b.dataset.view));
+  });
 
   // Refresh right away when the tablet wakes up or Wi-Fi comes back.
   document.addEventListener("visibilitychange", () => {
@@ -381,6 +468,7 @@
   setInterval(() => { render(); updateSyncLabel(); }, TICK_MS);
 
   setLocation(state.location);
+  setView(state.view);
   selectWaitChip();
   refresh();
 })();

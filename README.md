@@ -1,9 +1,9 @@
 # El Rocoto Waitlist & SMS
 
-Host-stand waitlist with SMS notifications for **El Rocoto**, a family Peruvian restaurant with
-two locations (Cerritos and Gardena). Staff add walk-ins on a tablet; guests get a text when they
-join, when their table is ready, or if their spot is released, and can cancel from a link in the
-text.
+Host-stand waitlist and online reservations, with SMS, for **El Rocoto**, a family Peruvian
+restaurant with two locations (Cerritos and Gardena). Staff add walk-ins on a tablet; guests get a
+text when they join, when their table is ready, or if their spot is released, and can cancel from a
+link in the text. Guests can also book a table online, confirmed by a texted 6-digit code.
 
 FastAPI · SQLAlchemy 2 · Alembic · Postgres · Twilio · Docker · GitHub Actions · Fly.io
 
@@ -15,6 +15,7 @@ FastAPI · SQLAlchemy 2 · Alembic · Postgres · Twilio · Docker · GitHub Act
 
 - [Quick start](#quick-start)
 - [Using it](#using-it)
+- [Online reservations](#online-reservations)
 - [Configuration](#configuration)
 - [Development](#development)
 - [Testing](#testing)
@@ -94,6 +95,77 @@ Wording lives in [`app/messages.py`](app/messages.py).
 
 Phones are normalized to E.164 (`(562) 555-1234` → `+15625551234`; `+` for international).
 
+## Online reservations
+
+### Linking from the website
+
+The marketing site stays a separate static site. Its **Reserve a table** button is one link:
+
+```html
+<a href="https://waitlist.elrocoto.app/reserve">Reserve a table</a>
+```
+
+That is `PUBLIC_BASE_URL/reserve`. To preselect a location, add `?location=cerritos` or
+`?location=gardena` (e.g. on each location's page).
+
+### How it works
+
+1. **`GET /reserve`**: the guest picks location, date, time, party size, name and mobile number.
+   The time picker only offers bookable slots.
+2. **`POST /api/reservations`** checks the rules, creates a **pending** hold and texts a code:
+   "Your El Rocoto reservation code is 123456. Enter it to confirm your table for 4 on Sat, Dec 5
+   at 7:30 PM."
+3. **`/reserve/verify/{token}`**: the guest enters the code
+   (**`POST /api/reservations/{token}/verify`**). On a match the reservation is **confirmed** and
+   they get: "You're confirmed at El Rocoto (Gardena) for 4 on Sat, Dec 5 at 7:30 PM. Need to
+   cancel? Tap: PUBLIC_BASE_URL/r/{token}"
+4. **`/r/{token}`**: "Are you sure?" cancel page (GET never changes anything; POST cancels).
+
+Staff see **today's confirmed reservations** on the `/host` dashboard's **Reservations today** tab
+(per location, earliest first, red when 15+ minutes late), with **Seat** and **No-show**.
+
+### Abuse protection
+
+The booking page is public, so a reservation only counts once the guest proves they hold the phone:
+
+- **SMS code required.** Unconfirmed holds expire after **15 minutes** (swept to `cancelled` on the
+  next booking or staff list, and refused at verify time).
+- **5 wrong codes** release the hold, so the 6-digit code can't be brute-forced.
+- **Rate limit:** 3 booking attempts per phone and 10 per IP address per hour (only requests that
+  pass validation count). It's an in-process sliding window: fine for the single Fly machine; move
+  it to Redis or Postgres before running more than one instance.
+- The code and cancel token are never returned by the staff API or shown on any page.
+
+### Rules (constants in [`app/restaurant.py`](app/restaurant.py))
+
+| Rule | Value |
+| --- | --- |
+| Time zone | `America/Los_Angeles` |
+| Bookable seating times | 11:00 AM – 8:30 PM every day, both locations (**placeholder hours, confirm with the restaurant**) |
+| Time steps | every 15 minutes |
+| Earliest booking | 30 minutes from now |
+| Furthest booking | 60 days ahead |
+| Max online party | 12 (larger parties are asked to call) |
+| Code lifetime / attempts | 15 minutes / 5 tries |
+| Rate limits | 3 per phone per hour, 10 per IP per hour |
+
+Remove a weekday from `RESERVATION_HOURS` to close online booking that day; give a day different
+hours by changing its tuple. Times are stored in UTC and shown in LA time; DST is handled by
+`zoneinfo`.
+
+### Reservation API
+
+| Method | Path | Notes |
+| --- | --- | --- |
+| `POST` | `/api/reservations` | `{location, date: "YYYY-MM-DD", time: "HH:MM", party_size, name, phone}` (LA local) → 201 `{token, verify_url, expires_at}`. 422 with a guest-facing `detail` on rule violations, 429 when rate-limited. |
+| `POST` | `/api/reservations/{token}/verify` | `{code}` → 200 confirmed. 400 wrong code (tries left), 410 expired, 429 too many tries, 409 no longer active, 404 unknown token. |
+| `GET` | `/api/reservations?location=&date=` | Staff: confirmed reservations for one LA day (default today), earliest first. |
+| `PUT` | `/api/reservations/{id}/seat` | Staff: confirmed → seated. 404 / 409 like the waitlist. |
+| `PUT` | `/api/reservations/{id}/no-show` | Staff: confirmed → no_show. |
+
+Status rules: `pending → confirmed | cancelled`; `confirmed → seated | cancelled | no_show`;
+everything else is final. Seat and no-show on reservations don't send texts.
+
 ## Configuration
 
 All settings are environment variables (or a `.env` file; copy [`.env.example`](.env.example)).
@@ -148,17 +220,21 @@ make test-pg     # Postgres (run `make up` first)
 - **SMS:** a `FakeSender` spy asserts exactly which texts go to which number, that the join link
   opens the right cancel page, that rejected requests send nothing, and that endpoints still
   succeed when the sender raises.
+- **Reservations:** a frozen, movable clock covers every booking rule (past, too soon, off-slot,
+  outside hours, too far, party > 12), DST and LA-midnight edges, code expiry at 15 minutes, the
+  5-try lockout, rate limits per phone and per IP, the day/location staff list, and the cancel pages.
 
 CI runs the suite on Postgres and fails below 80% coverage (currently ~99%).
 
 ## Architecture
 
 ```
- Host tablet ──/host, /api/waitlist──┐
-                                     ▼
- Guest phone ──/c/{token}────▶  FastAPI app  ──SQLAlchemy──▶  Postgres
-       ▲                             │
-       └──────── SMS ◀── Twilio ◀────┘  (BackgroundTasks, after commit)
+ Host tablet ──/host, /api/waitlist, /api/reservations──┐
+                                                        ▼
+ Guest phone ──/c/{token}, /reserve, /r/{token}──▶  FastAPI app  ──SQLAlchemy──▶  Postgres
+ Website ──"Reserve a table" link──▶ /reserve          │
+       ▲                                                │
+       └────────────── SMS ◀── Twilio ◀─────────────────┘  (BackgroundTasks, after commit)
 ```
 
 ```
@@ -166,16 +242,22 @@ app/
   main.py          app factory, logging, startup config log
   config.py        pydantic-settings (env vars)
   db.py            engine, session, FastAPI dependency
-  models.py        WaitlistEntry + Location / WaitlistStatus enums
+  models.py        WaitlistEntry, Reservation + their status enums, Location
   schemas.py       request/response models (Pydantic)
-  waitlist.py      domain logic: create, list, status transitions, place in line
+  waitlist.py      waitlist domain logic: create, list, status transitions, place in line
+  reservations.py  reservation rules, holds, code verification, LA-time helpers
+  restaurant.py    reservation constants: hours, time zone, limits
+  ratelimit.py     in-process sliding-window rate limiter
+  clock.py         "now" as a dependency (frozen in tests)
   phone.py         E.164 normalization
   sms.py           SmsSender protocol, FakeSender, TwilioSender, build_sender()
   messages.py      SMS wording
   notify.py        Notifier: events → SMS, failures logged, never raised
-  api/waitlist.py  staff JSON API
-  web/host.py      /host dashboard page
-  web/cancel.py    customer cancel pages
+  api/waitlist.py  staff waitlist JSON API
+  api/reservations.py  public booking + verify, staff list / seat / no-show
+  web/host.py      /host dashboard page (Waitlist and Reservations tabs)
+  web/cancel.py    waitlist cancel pages (/c/{token})
+  web/reserve.py   /reserve form, code entry, reservation cancel (/r/{token})
   templates/, static/
 migrations/        Alembic
 tests/

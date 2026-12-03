@@ -6,6 +6,7 @@ Otherwise they fall back to in-memory SQLite so `pytest` works with no services 
 
 import os
 from collections.abc import Iterator
+from datetime import UTC, datetime, timedelta
 
 import pytest
 from fastapi.testclient import TestClient
@@ -14,9 +15,11 @@ from sqlalchemy.orm import Session, sessionmaker
 from sqlalchemy.pool import StaticPool
 
 import app.models  # noqa: F401
+from app.clock import get_now
 from app.db import Base, get_db
 from app.main import create_app
 from app.notify import Notifier, get_notifier
+from app.ratelimit import ReservationLimiters, get_reservation_limiters
 from app.sms import FakeSender
 
 TEST_DATABASE_URL = os.environ.get("TEST_DATABASE_URL", "sqlite+pysqlite:///:memory:")
@@ -61,10 +64,40 @@ def notifier(sms) -> Notifier:
     return Notifier(sms, TEST_PUBLIC_BASE_URL)
 
 
+class FakeClock:
+    """Frozen 'now' for endpoints that depend on get_now. Move it with advance()."""
+
+    def __init__(self, now: datetime):
+        self.now = now
+
+    def __call__(self) -> datetime:
+        return self.now
+
+    def advance(self, **kwargs) -> None:
+        self.now += timedelta(**kwargs)
+
+
+# Wednesday 2026-12-02, 10:00 AM in Los Angeles.
+FROZEN_NOW = datetime(2026, 12, 2, 18, 0, tzinfo=UTC)
+
+
 @pytest.fixture
-def client(db_session, notifier) -> Iterator[TestClient]:
+def clock() -> FakeClock:
+    return FakeClock(FROZEN_NOW)
+
+
+@pytest.fixture
+def limiters() -> ReservationLimiters:
+    """Fresh rate limiters per test so counts don't leak between tests."""
+    return ReservationLimiters()
+
+
+@pytest.fixture
+def client(db_session, notifier, clock, limiters) -> Iterator[TestClient]:
     app = create_app()
     app.dependency_overrides[get_db] = lambda: db_session
     app.dependency_overrides[get_notifier] = lambda: notifier
+    app.dependency_overrides[get_now] = clock
+    app.dependency_overrides[get_reservation_limiters] = lambda: limiters
     with TestClient(app) as c:
         yield c

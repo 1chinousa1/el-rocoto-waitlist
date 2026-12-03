@@ -1,19 +1,18 @@
 """Pydantic request/response schemas."""
 
-from datetime import datetime
+from datetime import date, datetime, time
 
 from pydantic import BaseModel, Field, field_validator
 
-from app.models import Location, WaitlistStatus
+from app.models import Location, ReservationStatus, WaitlistStatus
 from app.phone import InvalidPhoneError, normalize_phone
 
 
-class WaitlistCreate(BaseModel):
-    location: Location
+class _GuestFields(BaseModel):
+    """Name + phone validation shared by waitlist and reservations."""
+
     name: str = Field(min_length=1, max_length=80)
     phone: str
-    party_size: int = Field(ge=1, le=30)
-    quoted_wait_minutes: int = Field(ge=0, le=240)
 
     @field_validator("name")
     @classmethod
@@ -32,6 +31,12 @@ class WaitlistCreate(BaseModel):
             raise ValueError(str(exc)) from exc
 
 
+class WaitlistCreate(_GuestFields):
+    location: Location
+    party_size: int = Field(ge=1, le=30)
+    quoted_wait_minutes: int = Field(ge=0, le=240)
+
+
 class WaitlistOut(BaseModel):
     """Staff-facing view of an entry. Deliberately omits cancel_token."""
 
@@ -46,3 +51,44 @@ class WaitlistOut(BaseModel):
     updated_at: datetime
     minutes_waited: int
     over_quote: bool
+
+
+# --- reservations -----------------------------------------------------------------
+
+
+class ReservationCreate(_GuestFields):
+    location: Location
+    # Local restaurant date/time (America/Los_Angeles), as picked in the form.
+    date: date
+    time: time
+    # Upper bound is a sanity cap; the "please call" limit is a booking rule.
+    party_size: int = Field(ge=1, le=100)
+
+
+class ReservationCreated(BaseModel):
+    token: str
+    verify_url: str
+    expires_at: datetime
+
+
+class VerifyRequest(BaseModel):
+    code: str = Field(min_length=1, max_length=12)
+
+
+class VerifyResponse(BaseModel):
+    status: ReservationStatus
+    message: str
+
+
+class ReservationOut(BaseModel):
+    """Staff view. Omits the confirm code and cancel token."""
+
+    id: int
+    location: Location
+    name: str
+    phone: str
+    party_size: int
+    status: ReservationStatus
+    reserved_for: datetime
+    local_time: str
+    minutes_late: int

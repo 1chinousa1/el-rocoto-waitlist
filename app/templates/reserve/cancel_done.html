@@ -1,0 +1,8 @@
+{% extends "customer_base.html" %}
+{% block title %}Reservation cancelled · El Rocoto{% endblock %}
+{% block content %}
+  <h1>Your reservation is cancelled</h1>
+  <p>Thanks for letting us know, {{ res.name }}. Your {{ date }} {{ time }} table at El Rocoto
+     {{ res.location.display_name }} has been released.</p>
+  <div class="actions"><a class="btn" href="/reserve?location={{ res.location.value }}">Book another time</a></div>
+{% endblock %}
