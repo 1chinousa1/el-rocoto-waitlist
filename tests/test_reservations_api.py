@@ -349,3 +349,90 @@ def test_confirmation_text_turned_off(client, sms, notifier, pending):
     assert len(sms.sent) == sent  # code text only, no confirmation text
     page = client.get(f"/reserve/verify/{token}").text
     assert "Bookmark this page" in page and f'href="/r/{token}"' in page
+
+
+# --- staff-added reservations (host stand) ------------------------------------------
+
+STAFF = {
+    "location": "gardena",
+    "date": "2026-12-02",
+    "time": "19:10",  # staff aren't held to 15-minute slots
+    "party_size": 20,  # or to the online party limit
+    "name": "Familia Huaman",
+    "phone": "562-555-7777",
+    "send_text": False,
+}
+
+
+def staff_add(client, **overrides):
+    return client.post("/api/reservations/staff", json=STAFF | overrides)
+
+
+def test_staff_add_without_text_is_confirmed_and_silent(client, sms, db_session):
+    resp = staff_add(client)
+    assert resp.status_code == 201
+    body = resp.json()
+    assert body["status"] == "confirmed"
+    assert body["local_date"] == "Wed, Dec 2" and body["local_time"] == "7:10 PM"
+    assert "confirm_code" not in body and "cancel_token" not in body
+    assert sms.sent == []
+    assert [r["name"] for r in client.get("/api/reservations?location=gardena").json()] == [
+        "Familia Huaman"
+    ]
+
+
+def test_staff_add_with_text_sends_confirmation_and_cancel_link(client, sms, db_session):
+    resp = staff_add(client, send_text=True)
+    res = db_session.get(Reservation, resp.json()["id"])
+    [msg] = sms.sent
+    assert msg.to == "+15625557777"
+    assert msg.body == (
+        "You're confirmed at El Rocoto (Gardena) for 20 on Wed, Dec 2 at 7:10 PM. "
+        f"Need to cancel? Tap: {TEST_PUBLIC_BASE_URL}/r/{res.cancel_token}"
+    )
+    # The guest's link works like an online booking's.
+    assert client.post(f"/r/{res.cancel_token}").status_code == 200
+    db_session.expire_all()
+    assert db_session.get(Reservation, res.id).status == ReservationStatus.cancelled
+
+
+def test_staff_text_is_sent_even_in_low_cost_mode(client, sms, notifier):
+    # Staff chose to text, so the "confirmation text off" setting doesn't apply.
+    notifier.skip_events = frozenset({"reservation_confirmed"})
+    staff_add(client, send_text=True)
+    assert len(sms.sent) == 1
+
+
+def test_staff_add_future_day_not_in_todays_list(client):
+    assert staff_add(client, date="2026-12-24", time="13:00").status_code == 201
+    assert client.get("/api/reservations").json() == []
+    [row] = client.get("/api/reservations?date=2026-12-24").json()
+    assert row["local_time"] == "1:00 PM"
+
+
+@pytest.mark.parametrize(
+    "overrides,needle",
+    [
+        ({"time": "09:59"}, "already passed"),  # frozen now is 10:00 AM
+        ({"date": "2026-12-01"}, "already passed"),
+        ({"date": "2028-01-15"}, "more than a year"),
+    ],
+)
+def test_staff_add_rejects_past_and_far_future(client, sms, overrides, needle):
+    resp = staff_add(client, send_text=True, **overrides)
+    assert resp.status_code == 422
+    assert needle in resp.json()["detail"]
+    assert sms.sent == []
+
+
+@pytest.mark.parametrize(
+    "overrides",
+    [{"party_size": 31}, {"party_size": 0}, {"phone": "12"}, {"name": ""}, {"send_text": None}],
+)
+def test_staff_add_rejects_bad_input(client, overrides):
+    assert staff_add(client, **overrides).status_code == 422
+
+
+def test_staff_add_not_rate_limited(client):
+    for i in range(5):
+        assert staff_add(client, phone="562-555-7777", name=f"Guest {i}").status_code == 201

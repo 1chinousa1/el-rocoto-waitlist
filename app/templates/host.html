@@ -53,10 +53,12 @@
         <div class="field">
           <span id="party-label">Party size</span>
           <div class="stepper" role="group" aria-labelledby="party-label">
-            <button type="button" class="step" data-step="-1" aria-label="Fewer guests">−</button>
+            <button type="button" class="step" data-target="f-party" data-step="-1"
+                    aria-label="Fewer guests">−</button>
             <input name="party_size" id="f-party" type="number" inputmode="numeric"
                    min="1" max="30" value="2" aria-labelledby="party-label">
-            <button type="button" class="step" data-step="1" aria-label="More guests">+</button>
+            <button type="button" class="step" data-target="f-party" data-step="1"
+                    aria-label="More guests">+</button>
           </div>
         </div>
 
@@ -83,8 +85,55 @@
     </section>
   </main>
 
-  <main class="layout layout-single" id="reservations-view" hidden>
-    <section class="panel" aria-labelledby="res-title">
+  <main class="layout" id="reservations-view" hidden>
+    <section class="panel add-panel" aria-labelledby="res-add-title">
+      <h2 id="res-add-title">Add reservation <span class="add-loc" id="res-add-loc"></span></h2>
+      <form id="res-form" novalidate autocomplete="off">
+        <label class="field">
+          <span>Name</span>
+          <input name="name" id="r-name" required maxlength="80" autocapitalize="words"
+                 enterkeyhint="next">
+        </label>
+        <label class="field">
+          <span>Mobile phone</span>
+          <input name="phone" id="r-phone" type="tel" inputmode="tel" required
+                 placeholder="(562) 555-1234" enterkeyhint="next">
+        </label>
+        <div class="field">
+          <span id="r-party-label">Party size</span>
+          <div class="stepper" role="group" aria-labelledby="r-party-label">
+            <button type="button" class="step" data-target="r-party" data-step="-1"
+                    aria-label="Fewer guests">−</button>
+            <input name="party_size" id="r-party" type="number" inputmode="numeric"
+                   min="1" max="30" value="2" aria-labelledby="r-party-label">
+            <button type="button" class="step" data-target="r-party" data-step="1"
+                    aria-label="More guests">+</button>
+          </div>
+        </div>
+        <div class="field-row">
+          <label class="field">
+            <span>Date</span>
+            <input name="date" id="r-date" type="date" required>
+          </label>
+          <label class="field">
+            <span>Time</span>
+            <input name="time" id="r-time" type="time" step="300" required>
+          </label>
+        </div>
+
+        <p class="form-error" id="res-form-error" role="alert" hidden></p>
+        <div class="res-submit">
+          <button type="submit" class="btn btn-primary" id="res-add-text" data-send-text="true">
+            Add &amp; text guest
+          </button>
+          <button type="submit" class="btn" id="res-add-only" data-send-text="false">
+            ✓ Add, no text
+          </button>
+        </div>
+      </form>
+    </section>
+
+    <section class="panel list-panel" aria-labelledby="res-title">
       <h2 id="res-title">Confirmed reservations today <span class="muted" id="res-loc"></span></h2>
       <ol class="queue queue-res" id="res-list" aria-live="polite"></ol>
       <p class="empty" id="res-empty" hidden>No reservations left today.</p>

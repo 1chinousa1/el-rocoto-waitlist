@@ -65,7 +65,6 @@ h2 { font-size: 1.15rem; margin: 0 0 1rem; }
   background: #fff; font-weight: 700;
 }
 .view-btn[aria-selected="true"] { background: var(--ink); border-color: var(--ink); color: #fff; }
-.layout.layout-single { grid-template-columns: 1fr; max-width: 900px; }
 [hidden] { display: none !important; }
 
 /* --- layout ------------------------------------------------------------- */
@@ -107,6 +106,9 @@ h2 { font-size: 1.15rem; margin: 0 0 1rem; }
 }
 .chip[aria-pressed="true"] { background: var(--ink); border-color: var(--ink); color: #fff; }
 .form-error { color: var(--red); font-weight: 600; margin: 0 0 1rem; }
+.field-row { display: grid; grid-template-columns: 1.4fr 1fr; gap: .75rem; }
+.res-submit { display: grid; grid-template-columns: 1fr 1fr; gap: .6rem; }
+.res-submit .btn { font-size: 1rem; padding: 0 .6rem; }
 
 /* --- buttons ------------------------------------------------------------ */
 .btn {

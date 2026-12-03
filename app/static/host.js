@@ -39,6 +39,15 @@
     resEmpty: $("res-empty"),
     resRowTpl: $("res-row-tpl"),
     resLoc: $("res-loc"),
+    resAddLoc: $("res-add-loc"),
+    resForm: $("res-form"),
+    rName: $("r-name"),
+    rPhone: $("r-phone"),
+    rParty: $("r-party"),
+    rDate: $("r-date"),
+    rTime: $("r-time"),
+    resFormError: $("res-form-error"),
+    resButtons: [$("res-add-text"), $("res-add-only")],
     waitlistView: $("waitlist-view"),
     reservationsView: $("reservations-view"),
   };
@@ -122,6 +131,7 @@
     els.listLoc.textContent = `· ${LOCATIONS[loc]}`;
     els.addLoc.textContent = `· ${LOCATIONS[loc]}`;
     els.resLoc.textContent = `· ${LOCATIONS[loc]}`;
+    els.resAddLoc.textContent = `· ${LOCATIONS[loc]}`;
     render();
   }
 
@@ -355,18 +365,25 @@
     }
   }
 
-  function validateLocally() {
-    if (!els.name.value.trim()) return ["Enter the guest's name.", els.name];
-    const digits = els.phone.value.replace(/\D/g, "");
-    const intl = els.phone.value.trim().startsWith("+");
+  // Name, phone and party size: the same checks for walk-ins and reservations.
+  function validateGuest(nameEl, phoneEl, partyEl) {
+    if (!nameEl.value.trim()) return ["Enter the guest's name.", nameEl];
+    const digits = phoneEl.value.replace(/\D/g, "");
+    const intl = phoneEl.value.trim().startsWith("+");
     const okUs = digits.length === 10 || (digits.length === 11 && digits.startsWith("1"));
     if (!(okUs || (intl && digits.length >= 8 && digits.length <= 15))) {
-      return ["Enter a 10-digit mobile number.", els.phone];
+      return ["Enter a 10-digit mobile number.", phoneEl];
     }
-    const party = Number(els.party.value);
+    const party = Number(partyEl.value);
     if (!Number.isInteger(party) || party < 1 || party > 30) {
-      return ["Party size must be 1–30.", els.party];
+      return ["Party size must be 1–30.", partyEl];
     }
+    return null;
+  }
+
+  function validateLocally() {
+    const guestProblem = validateGuest(els.name, els.phone, els.party);
+    if (guestProblem) return guestProblem;
     const wait = Number(els.wait.value);
     if (!Number.isInteger(wait) || wait < 0 || wait > 240) {
       return ["Wait must be 0–240 minutes.", els.wait];
@@ -422,6 +439,86 @@
     } finally {
       els.addBtn.disabled = false;
       els.addBtn.textContent = "Add to waitlist";
+    }
+  }
+
+  // --- add reservation (staff) -------------------------------------------------
+
+  function todayLocal() {
+    const d = new Date();
+    const pad = (n) => String(n).padStart(2, "0");
+    return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
+  }
+
+  function showResFormError(msg, field) {
+    els.resFormError.textContent = msg;
+    els.resFormError.hidden = !msg;
+    [els.rName, els.rPhone, els.rParty, els.rDate, els.rTime]
+      .forEach((f) => f.removeAttribute("aria-invalid"));
+    if (field) {
+      field.setAttribute("aria-invalid", "true");
+      field.focus();
+    }
+  }
+
+  function setResBusy(busy) {
+    els.resButtons.forEach((b) => { b.disabled = busy; });
+  }
+
+  // Two submit buttons: "Add & text guest" and "Add, no text" (data-send-text).
+  async function onResSubmit(ev) {
+    ev.preventDefault();
+    if (els.resButtons[0].disabled) return; // in flight: no duplicates on double-tap
+    const sendText = (ev.submitter || els.resButtons[0]).dataset.sendText === "true";
+    const problem = validateGuest(els.rName, els.rPhone, els.rParty)
+      || (!els.rDate.value && ["Pick the date.", els.rDate])
+      || (!els.rTime.value && ["Pick the time.", els.rTime]);
+    if (problem) return showResFormError(...problem);
+    showResFormError("");
+
+    const payload = {
+      location: state.location,
+      name: els.rName.value.trim(),
+      phone: els.rPhone.value.trim(),
+      party_size: Number(els.rParty.value),
+      date: els.rDate.value,
+      time: els.rTime.value,
+      send_text: sendText,
+    };
+    setResBusy(true);
+    try {
+      const r = await api("POST", "/api/reservations/staff", payload);
+      toast(`Added ${r.name} · ${r.local_date} at ${r.local_time}${sendText ? " · text sent" : ""}`);
+      els.rName.value = "";
+      els.rPhone.value = "";
+      els.rParty.value = "2";
+      els.rTime.value = "";
+      els.rName.focus();
+      refresh(); // shows it in the list if it's for today
+    } catch (err) {
+      if (err instanceof HttpError && err.status === 422) {
+        const detail = err.body?.detail;
+        if (typeof detail === "string") {
+          showResFormError(detail, els.rTime); // booking rule, e.g. time has passed
+        } else {
+          const first = detail?.[0];
+          const byName = {
+            name: els.rName, phone: els.rPhone, party_size: els.rParty,
+            date: els.rDate, time: els.rTime,
+          };
+          showResFormError(first?.msg?.replace(/^Value error, /, "") || "Please check the form.",
+            first ? byName[first.loc?.[first.loc.length - 1]] : null);
+        }
+      } else if (err instanceof NetworkError && err.timedOut) {
+        showResFormError("No reply from the server. Check the list before trying again.");
+        refresh();
+      } else if (err instanceof NetworkError) {
+        showResFormError("Couldn't reach the server. Check the Wi-Fi and try again.");
+      } else {
+        showResFormError("Something went wrong. Please try again.");
+      }
+    } finally {
+      setResBusy(false);
     }
   }
 
@@ -495,7 +592,8 @@
   });
   document.querySelectorAll(".step").forEach((b) => {
     b.addEventListener("click", () => {
-      els.party.value = clampParty(Number(els.party.value) + Number(b.dataset.step));
+      const input = $(b.dataset.target);
+      input.value = clampParty(Number(input.value) + Number(b.dataset.step));
     });
   });
   document.querySelectorAll(".chip").forEach((c) => {
@@ -506,6 +604,9 @@
   });
   els.wait.addEventListener("input", selectWaitChip);
   els.form.addEventListener("submit", onSubmit);
+  els.resForm.addEventListener("submit", onResSubmit);
+  els.rDate.value = todayLocal();
+  els.rDate.min = todayLocal();
   els.queue.addEventListener("click", (ev) => onRowAction(ev, "waitlist"));
   els.resList.addEventListener("click", (ev) => onRowAction(ev, "reservations"));
   document.querySelectorAll(".view-btn").forEach((b) => {

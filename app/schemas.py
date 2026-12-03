@@ -65,6 +65,17 @@ class ReservationCreate(_GuestFields):
     party_size: int = Field(ge=1, le=100)
 
 
+class StaffReservationCreate(_GuestFields):
+    """Booked by staff at the host stand (e.g. a phone call): no code step."""
+
+    location: Location
+    date: date
+    time: time
+    party_size: int = Field(ge=1, le=30)
+    # True: text the guest the confirmation with their cancel link. False: just save it.
+    send_text: bool
+
+
 class ReservationCreated(BaseModel):
     token: str
     verify_url: str
@@ -90,5 +101,6 @@ class ReservationOut(BaseModel):
     party_size: int
     status: ReservationStatus
     reserved_for: datetime
+    local_date: str  # "Sat, Dec 5"
     local_time: str
     minutes_late: int

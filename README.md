@@ -170,9 +170,15 @@ hours by changing its tuple. Times are stored in UTC and shown in LA time; DST i
 | --- | --- | --- |
 | `POST` | `/api/reservations` | `{location, date: "YYYY-MM-DD", time: "HH:MM", party_size, name, phone}` (LA local) → 201 `{token, verify_url, expires_at}`. 422 with a guest-facing `detail` on rule violations, 429 when rate-limited. |
 | `POST` | `/api/reservations/{token}/verify` | `{code}` → 200 confirmed. 400 wrong code (tries left), 410 expired, 429 too many tries, 409 no longer active, 404 unknown token. |
+| `POST` | `/api/reservations/staff` | Staff (e.g. a phone booking): `{location, date, time, party_size, name, phone, send_text}` → 201, confirmed at once, no code. Any time of day, party 1–30; refused only if the time has passed or is over a year away. Texts the confirmation + cancel link only when `send_text` is true (even with `SMS_RESERVATION_CONFIRMED=false`, since staff asked for it). |
 | `GET` | `/api/reservations?location=&date=` | Staff: confirmed reservations for one LA day (default today), earliest first. |
 | `PUT` | `/api/reservations/{id}/seat` | Staff: confirmed → seated. 404 / 409 like the waitlist. |
 | `PUT` | `/api/reservations/{id}/no-show` | Staff: confirmed → no_show. |
+
+**Adding a reservation at the host stand.** The Reservations tab on `/host` has an *Add
+reservation* form with two buttons: **Add & text guest** (they get the confirmation text with
+a cancel link) and **✓ Add, no text** (just saved). Either way it's confirmed immediately and
+shows in the list if it's for today.
 
 Status rules: `pending → confirmed | cancelled`; `confirmed → seated | cancelled | no_show`;
 everything else is final. Seat and no-show on reservations don't send texts.

@@ -138,6 +138,21 @@ def validate_booking(day: date, at: time, party_size: int, now: datetime) -> dat
     return reserved_for
 
 
+STAFF_MAX_DAYS_AHEAD = 365
+
+
+def validate_staff_booking(day: date, at: time, now: datetime) -> datetime:
+    """Staff can book any time of day and any party size up to 30 (checked by the
+    schema): they know the floor. Only a time that has passed, or a typo far in the
+    future, is refused."""
+    reserved_for = local_to_utc(day, at)
+    if reserved_for < now:
+        raise BookingRuleError("That time has already passed.", "past")
+    if day > today_local(now) + timedelta(days=STAFF_MAX_DAYS_AHEAD):
+        raise BookingRuleError("That date is more than a year away. Check the date.", "too_far")
+    return reserved_for
+
+
 # --- create / expire ------------------------------------------------------------
 
 
@@ -164,6 +179,35 @@ def create_pending(
         status=ReservationStatus.pending,
         confirm_code=new_confirm_code(),
         confirm_expires_at=now + timedelta(minutes=restaurant.CONFIRM_CODE_TTL_MINUTES),
+        confirm_attempts=0,
+    )
+    db.add(res)
+    db.commit()
+    db.refresh(res)
+    return res
+
+
+def create_confirmed(
+    db: Session,
+    *,
+    location: Location,
+    name: str,
+    phone: str,
+    party_size: int,
+    reserved_for: datetime,
+    now: datetime,
+) -> Reservation:
+    """A staff booking: confirmed straight away. The code columns are required by the
+    table but never used for it (the hold is already confirmed)."""
+    res = Reservation(
+        location=location,
+        name=name,
+        phone=phone,
+        party_size=party_size,
+        reserved_for=reserved_for,
+        status=ReservationStatus.confirmed,
+        confirm_code=new_confirm_code(),
+        confirm_expires_at=now,
         confirm_attempts=0,
     )
     db.add(res)

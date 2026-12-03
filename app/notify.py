@@ -133,6 +133,15 @@ class Notifier:
         )
         return self._reservation("reservation_confirmed", target, body)
 
+    def reservation_added_by_staff(self, target: ReservationSmsTarget) -> bool:
+        # Same wording as the online confirmation. Its own event name so the low-cost
+        # settings never skip it: staff asked for this text explicitly.
+        link = messages.reservation_cancel_link(self.public_base_url, target.cancel_token)
+        body = messages.reservation_confirmed_message(
+            target.location, target.party_size, target.local_date, target.local_time, link
+        )
+        return self._reservation("reservation_staff", target, body)
+
 
 def skipped_events(settings: Settings) -> frozenset[str]:
     """SMS events the settings turn off."""

@@ -74,3 +74,10 @@ def test_host_js_saves_snapshot_and_registers_worker(client):
     js = client.get("/static/host.js").text
     assert "elrocoto.host.snapshot" in js
     assert 'register("/host-sw.js"' in js
+
+
+def test_host_page_has_reservation_form_with_two_choices(client):
+    html = client.get("/host").text
+    assert 'id="res-form"' in html
+    assert 'data-send-text="true"' in html and "Add &amp; text guest" in html
+    assert 'data-send-text="false"' in html and "Add, no text" in html

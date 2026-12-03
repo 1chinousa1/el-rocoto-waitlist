@@ -1,7 +1,8 @@
 """Reservation JSON API.
 
 Public (the /reserve pages call these): create a pending reservation, verify its code.
-Staff (the /host dashboard): list a day's confirmed reservations, seat, no-show.
+Staff (the /host dashboard): add a confirmed reservation (e.g. taken by phone), list a
+day's confirmed reservations, seat, no-show.
 """
 
 from datetime import date, datetime
@@ -20,6 +21,7 @@ from app.schemas import (
     ReservationCreate,
     ReservationCreated,
     ReservationOut,
+    StaffReservationCreate,
     VerifyRequest,
     VerifyResponse,
 )
@@ -50,6 +52,7 @@ def to_out(res: Reservation, now: datetime) -> ReservationOut:
         party_size=res.party_size,
         status=res.status,
         reserved_for=as_utc(res.reserved_for),
+        local_date=res_logic.format_date(res_logic.to_local(res.reserved_for)),
         local_time=res_logic.format_time(res_logic.to_local(res.reserved_for)),
         minutes_late=max(0, late),
     )
@@ -146,6 +149,35 @@ def verify_reservation(
 
 
 # --- staff ------------------------------------------------------------------------
+
+
+@router.post("/staff", response_model=ReservationOut, status_code=status.HTTP_201_CREATED)
+def staff_create_reservation(
+    data: StaffReservationCreate,
+    db: DbDep,
+    now: NowDep,
+    notifier: NotifierDep,
+    background: BackgroundTasks,
+):
+    """Confirmed at once (staff took it themselves). Texts the guest only if asked."""
+    try:
+        reserved_for = res_logic.validate_staff_booking(data.date, data.time, now)
+    except res_logic.BookingRuleError as exc:
+        raise HTTPException(status.HTTP_422_UNPROCESSABLE_ENTITY, exc.message) from exc
+    res = res_logic.create_confirmed(
+        db,
+        location=data.location,
+        name=data.name,
+        phone=data.phone,
+        party_size=data.party_size,
+        reserved_for=reserved_for,
+        now=now,
+    )
+    if data.send_text:
+        background.add_task(
+            notifier.reservation_added_by_staff, ReservationSmsTarget.from_reservation(res)
+        )
+    return to_out(res, now)
 
 
 @router.get("", response_model=list[ReservationOut])
