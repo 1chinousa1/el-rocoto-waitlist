@@ -6,6 +6,10 @@
 (() => {
   const LOCATIONS = { cerritos: "Cerritos", gardena: "Gardena" };
   const STORAGE_KEY = "elrocoto.host.location";
+  // Last good lists, kept on the tablet so staff can still see (and phone) guests if
+  // the internet or the server goes down, even after a reload or restart.
+  const SNAPSHOT_KEY = "elrocoto.host.snapshot";
+  const SNAPSHOT_MAX_AGE_MS = 12 * 60 * 60 * 1000; // older than a shift: discard
   const REQUEST_TIMEOUT_MS = 8000;
   const REFRESH_MS = (Number(document.body.dataset.refreshSeconds) || 10) * 1000;
   const TICK_MS = 15000; // re-draw waited minutes between refreshes
@@ -17,6 +21,7 @@
     rowTpl: $("row-tpl"),
     sync: $("sync"),
     banner: $("offline-banner"),
+    bannerText: $("offline-text"),
     listLoc: $("list-loc"),
     addLoc: $("add-loc"),
     form: $("add-form"),
@@ -93,6 +98,9 @@
   // --- location ------------------------------------------------------------
 
   function pickInitialLocation() {
+    // The URL wins: offline, the cached page may have been saved for the other location.
+    const fromUrl = new URL(location.href).searchParams.get("location");
+    if (fromUrl in LOCATIONS) return fromUrl;
     const fromServer = document.body.dataset.initialLocation;
     if (fromServer in LOCATIONS) return fromServer;
     try {
@@ -131,6 +139,31 @@
     render();
   }
 
+  // --- offline snapshot ------------------------------------------------------
+
+  function saveSnapshot() {
+    if (!state.fetchedAt) return;
+    try {
+      localStorage.setItem(SNAPSHOT_KEY, JSON.stringify({
+        savedAt: state.fetchedAt, entries: state.entries, reservations: state.reservations,
+      }));
+    } catch (_) { /* storage full or private mode: the live list still works */ }
+  }
+
+  function loadSnapshot() {
+    try {
+      const snap = JSON.parse(localStorage.getItem(SNAPSHOT_KEY) || "null");
+      if (!snap || !(Date.now() - snap.savedAt < SNAPSHOT_MAX_AGE_MS)) {
+        localStorage.removeItem(SNAPSHOT_KEY); // don't keep old phone numbers around
+        return;
+      }
+      state.entries = snap.entries || [];
+      state.reservations = snap.reservations || [];
+      // minutes_waited was true at savedAt; waitedNow() adds the time since.
+      state.fetchedAt = snap.savedAt;
+    } catch (_) { /* unreadable: start empty */ }
+  }
+
   // --- refresh loop ----------------------------------------------------------
 
   async function refresh() {
@@ -143,6 +176,7 @@
         api("GET", "/api/reservations"),
       ]);
       state.fetchedAt = Date.now();
+      saveSnapshot();
       setOnline(true);
       render();
     } catch (err) {
@@ -153,8 +187,18 @@
     }
   }
 
+  function lastUpdateTime() {
+    return new Date(state.fetchedAt).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" });
+  }
+
   function setOnline(ok) {
     els.banner.hidden = ok;
+    // Offline: Seat/No-show can't reach the server, so the rows become a call list.
+    document.body.classList.toggle("offline", !ok);
+    els.bannerText.textContent = state.fetchedAt
+      ? `No connection. This is the list as of ${lastUpdateTime()}. Tap a phone number to ` +
+        "call a guest. Seat and No-show come back when the connection does."
+      : "No connection, and this tablet has no saved list yet. Retrying automatically.";
     updateSyncLabel(ok);
     // Clear a stale "couldn't reach the server" note once we're back.
     if (ok && els.formError.dataset.kind === "network") showFormError("");
@@ -185,6 +229,11 @@
   function formatPhone(e164) {
     const m = /^\+1(\d{3})(\d{3})(\d{4})$/.exec(e164);
     return m ? `(${m[1]}) ${m[2]}-${m[3]}` : e164;
+  }
+
+  function fillPhone(link, e164) {
+    link.textContent = formatPhone(e164);
+    link.href = `tel:${e164}`;
   }
 
   const LATE_GRACE_MIN = 15; // reservations turn red this long after their time
@@ -236,7 +285,7 @@
       li.dataset.id = entry.id;
       li.querySelector(".name").textContent = entry.name;
       li.querySelector(".party").textContent = `Party of ${entry.party_size}`;
-      li.querySelector(".phone").textContent = formatPhone(entry.phone);
+      fillPhone(li.querySelector(".phone"), entry.phone);
       li.querySelector(".waited").textContent = `${waited} min`;
       li.querySelector(".quoted").textContent = `quoted ${entry.quoted_wait_minutes}`;
       li.classList.toggle("over", waited > entry.quoted_wait_minutes);
@@ -260,7 +309,7 @@
       li.dataset.id = r.id;
       li.querySelector(".name").textContent = r.name;
       li.querySelector(".party").textContent = `Party of ${r.party_size}`;
-      li.querySelector(".phone").textContent = formatPhone(r.phone);
+      fillPhone(li.querySelector(".phone"), r.phone);
       li.querySelector(".res-time").textContent = r.local_time;
       li.querySelector(".res-late").textContent =
         until > 0 ? `in ${until} min` : until === 0 ? "now" : `${-until} min late`;
@@ -353,6 +402,7 @@
       els.party.value = "2";
       els.name.focus();
       state.entries = [...state.entries, entry];
+      saveSnapshot();
       render();
       refresh();
     } catch (err) {
@@ -410,7 +460,10 @@
 
     if (action === "no-show" && !(await confirmNoShow(entry, kind))) return;
 
-    const drop = () => { state[listKey] = state[listKey].filter((e) => e.id !== id); };
+    const drop = () => {
+      state[listKey] = state[listKey].filter((e) => e.id !== id);
+      saveSnapshot();
+    };
     state.busy.add(busyKey);
     render();
     try {
@@ -467,8 +520,16 @@
   window.addEventListener("offline", () => setOnline(false));
   setInterval(() => { render(); updateSyncLabel(); }, TICK_MS);
 
+  // Show the saved list at once (it's replaced as soon as the server answers).
+  loadSnapshot();
   setLocation(state.location);
   setView(state.view);
   selectWaitChip();
   refresh();
+
+  // Lets this page open with no connection at all (e.g. the tablet restarted during an
+  // outage). Browsers only allow this over HTTPS or on localhost; elsewhere it's skipped.
+  if ("serviceWorker" in navigator && window.isSecureContext) {
+    navigator.serviceWorker.register("/host-sw.js", { scope: "/host" }).catch(() => {});
+  }
 })();

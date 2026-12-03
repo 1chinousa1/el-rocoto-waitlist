@@ -62,6 +62,14 @@ The page is built for a tablet on unreliable Wi-Fi: it refreshes every 10 s, sho
 keeps the last good list when the server is unreachable, locks buttons while a request is in flight
 (no double adds), and keeps a half-typed walk-in if the add fails.
 
+**If the internet or the server goes down**, the tablet still shows the last list it saw, with each
+guest's phone number as a big tap-to-call button, so staff can call people the old-fashioned way.
+Seat and No-show are dimmed until the connection is back. This survives a reload or a tablet
+restart: the list is saved on the tablet after every update (kept for 12 hours), and a service
+worker ([`app/static/host-sw.js`](app/static/host-sw.js)) lets `/host` open with no connection.
+Browsers only allow service workers over HTTPS or on localhost, so on a plain `http://192.168…`
+test address the saved list works but a full reload during an outage doesn't.
+
 **Guests**: the join text includes a cancel link, `PUBLIC_BASE_URL/c/<token>`.
 
 | Page | What it does |

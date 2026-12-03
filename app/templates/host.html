@@ -23,7 +23,7 @@
   </header>
 
   <div class="banner" id="offline-banner" role="alert" hidden>
-    Can't reach the server — check the Wi-Fi. The list below may be out of date; retrying automatically.
+    <span id="offline-text">No connection. Retrying automatically.</span>
   </div>
 
   <nav class="view-tabs" role="tablist" aria-label="View">
@@ -108,7 +108,7 @@
     <li class="row">
       <div class="who">
         <div class="name"></div>
-        <div class="meta"><span class="party"></span> · <span class="phone"></span></div>
+        <div class="meta"><span class="party"></span><span class="sep"> · </span><a class="phone"></a></div>
       </div>
       <div class="wait">
         <div class="waited"></div>
@@ -125,7 +125,7 @@
     <li class="row">
       <div class="who">
         <div class="name"></div>
-        <div class="meta"><span class="party"></span> · <span class="phone"></span></div>
+        <div class="meta"><span class="party"></span><span class="sep"> · </span><a class="phone"></a></div>
       </div>
       <div class="wait">
         <div class="waited res-time"></div>

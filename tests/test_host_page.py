@@ -54,3 +54,23 @@ def test_host_js_builds_rows_without_innerhtml(client):
     js = client.get("/static/host.js").text
     assert "innerHTML" not in js
     assert "/api/waitlist" in js
+
+
+def test_host_page_has_offline_call_list_hooks(client):
+    html = client.get("/host").text
+    assert 'id="offline-text"' in html
+    assert html.count('<a class="phone"></a>') == 2  # waitlist and reservation rows
+
+
+def test_service_worker_served_from_root(client):
+    resp = client.get("/host-sw.js")
+    assert resp.status_code == 200
+    assert resp.headers["content-type"].startswith("text/javascript")
+    assert resp.headers["cache-control"] == "no-cache"
+    assert '"/host"' in resp.text and "caches.open" in resp.text
+
+
+def test_host_js_saves_snapshot_and_registers_worker(client):
+    js = client.get("/static/host.js").text
+    assert "elrocoto.host.snapshot" in js
+    assert 'register("/host-sw.js"' in js
