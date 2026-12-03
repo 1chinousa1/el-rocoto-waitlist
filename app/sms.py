@@ -41,6 +41,37 @@ class FakeSender:
         log.info("[FakeSender] SMS to %s: %s", mask_phone(to), body)
 
 
+TWILIO_TIMEOUT_SECONDS = 10
+
+
+class TwilioSender:
+    """Sends real SMS through Twilio's REST API."""
+
+    def __init__(self, account_sid: str, auth_token: str, from_number: str, client=None):
+        if client is None:
+            # Imported lazily so the app (and tests) run without the twilio extra installed.
+            from twilio.http.http_client import TwilioHttpClient
+            from twilio.rest import Client
+
+            client = Client(
+                account_sid,
+                auth_token,
+                http_client=TwilioHttpClient(timeout=TWILIO_TIMEOUT_SECONDS),
+            )
+        self.client = client
+        self.from_number = from_number
+
+    def send(self, to: str, body: str) -> None:
+        msg = self.client.messages.create(to=to, from_=self.from_number, body=body)
+        log.info("[Twilio] SMS to %s queued: sid=%s", mask_phone(to), getattr(msg, "sid", "?"))
+
+
 def build_sender(settings: Settings) -> SmsSender:
-    """Pick the sender from config. TwilioSender is added in a later step."""
+    """TwilioSender when all three Twilio settings are present, otherwise FakeSender."""
+    if settings.twilio_enabled:
+        return TwilioSender(
+            settings.twilio_account_sid,  # type: ignore[arg-type]
+            settings.twilio_auth_token,  # type: ignore[arg-type]
+            settings.twilio_from_number,  # type: ignore[arg-type]
+        )
     return FakeSender()

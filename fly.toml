@@ -1,0 +1,41 @@
+# Fly.io config for the El Rocoto waitlist. See README "Deploy to Fly.io".
+# Secrets (DATABASE_URL, TWILIO_*) are set with `fly secrets set`, never here.
+
+app = "el-rocoto-waitlist"
+primary_region = "lax"   # Los Angeles: closest to Cerritos and Gardena
+
+[build]
+  dockerfile = "Dockerfile"
+
+[deploy]
+  # Runs once per deploy in a temporary machine, before new app machines start.
+  release_command = "alembic upgrade head"
+  strategy = "rolling"
+
+[env]
+  # Must be the public HTTPS domain so cancel links in SMS work from any phone.
+  PUBLIC_BASE_URL = "https://waitlist.elrocoto.app"
+
+[http_service]
+  internal_port = 8000
+  force_https = true
+  # A host stand can't wait for a cold start: keep one machine running.
+  auto_stop_machines = "off"
+  auto_start_machines = true
+  min_machines_running = 1
+
+  [http_service.concurrency]
+    type = "requests"
+    soft_limit = 50
+    hard_limit = 100
+
+  [[http_service.checks]]
+    grace_period = "10s"
+    interval = "15s"
+    timeout = "2s"
+    method = "GET"
+    path = "/health"
+
+[[vm]]
+  size = "shared-cpu-1x"
+  memory = "512mb"

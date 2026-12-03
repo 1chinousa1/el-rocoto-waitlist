@@ -1,0 +1,31 @@
+# Render Blueprint: the alternative to Fly.io. See README "Deploy to Render".
+# Twilio secrets are marked sync: false, so Render asks for them in the dashboard.
+
+databases:
+  - name: el-rocoto-db
+    plan: basic-256mb
+    region: oregon
+    databaseName: elrocoto
+    user: elrocoto
+
+services:
+  - type: web
+    name: el-rocoto-waitlist
+    runtime: docker
+    plan: starter
+    region: oregon
+    healthCheckPath: /health
+    preDeployCommand: alembic upgrade head
+    envVars:
+      - key: DATABASE_URL
+        fromDatabase:
+          name: el-rocoto-db
+          property: connectionString
+      - key: PUBLIC_BASE_URL
+        value: https://waitlist.elrocoto.app
+      - key: TWILIO_ACCOUNT_SID
+        sync: false
+      - key: TWILIO_AUTH_TOKEN
+        sync: false
+      - key: TWILIO_FROM_NUMBER
+        sync: false

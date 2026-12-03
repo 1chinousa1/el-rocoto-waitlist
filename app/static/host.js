@@ -126,6 +126,8 @@
   function setOnline(ok) {
     els.banner.hidden = ok;
     updateSyncLabel(ok);
+    // Clear a stale "couldn't reach the server" note once we're back.
+    if (ok && els.formError.dataset.kind === "network") showFormError("");
   }
 
   function updateSyncLabel(ok = els.banner.hidden) {
@@ -217,9 +219,10 @@
     return Math.min(30, Math.max(1, Number.isFinite(n) ? n : 1));
   }
 
-  function showFormError(msg, field) {
+  function showFormError(msg, field, kind = "") {
     els.formError.textContent = msg;
     els.formError.hidden = !msg;
+    els.formError.dataset.kind = msg ? kind : "";
     [els.name, els.phone, els.party, els.wait].forEach((f) => f.removeAttribute("aria-invalid"));
     if (field) {
       field.setAttribute("aria-invalid", "true");
@@ -286,7 +289,7 @@
         showFormError("No reply from the server. Check the list before trying again.");
         refresh();
       } else if (err instanceof NetworkError) {
-        showFormError("Couldn't reach the server. Check the Wi-Fi and try again.");
+        showFormError("Couldn't reach the server. Check the Wi-Fi and try again.", null, "network");
       } else {
         showFormError("Something went wrong. Please try again.");
       }

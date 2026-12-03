@@ -1,0 +1,47 @@
+name: Deploy
+
+# Deploys to Fly.io only after CI passes on main. Does nothing until the
+# FLY_API_TOKEN repository secret exists, so forks and fresh clones stay green.
+on:
+  workflow_run:
+    workflows: [CI]
+    types: [completed]
+    branches: [main]
+  workflow_dispatch:
+
+concurrency:
+  group: deploy-production
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    if: github.event_name == 'workflow_dispatch' || github.event.workflow_run.conclusion == 'success'
+    runs-on: ubuntu-latest
+    environment: production
+    env:
+      FLY_API_TOKEN: ${{ secrets.FLY_API_TOKEN }}
+    steps:
+      - name: Skip when Fly isn't configured
+        if: env.FLY_API_TOKEN == ''
+        run: echo "::notice::FLY_API_TOKEN not set; skipping deploy."
+
+      - uses: actions/checkout@v4
+        if: env.FLY_API_TOKEN != ''
+        with:
+          ref: ${{ github.event.workflow_run.head_sha || github.sha }}
+
+      - uses: superfly/flyctl-actions/setup-flyctl@master
+        if: env.FLY_API_TOKEN != ''
+
+      - name: Deploy (runs migrations via release_command)
+        if: env.FLY_API_TOKEN != ''
+        run: flyctl deploy --remote-only
+
+      - name: Smoke test
+        if: env.FLY_API_TOKEN != ''
+        run: |
+          for i in $(seq 1 10); do
+            curl -fsS https://el-rocoto-waitlist.fly.dev/health && exit 0
+            sleep 5
+          done
+          exit 1
