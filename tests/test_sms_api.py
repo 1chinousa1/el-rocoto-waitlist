@@ -127,3 +127,13 @@ def test_status_change_succeeds_when_sms_fails(
     db_session.refresh(entry)
     assert entry.status == status
     assert f"SMS failed: event={event}" in caplog.text
+
+
+def test_low_cost_mode_sends_only_table_ready(client, sms, notifier):
+    notifier.skip_events = frozenset({"join", "no_show"})
+    first = add(client).json()["id"]
+    second = add(client, name="Luis", phone="310-555-0000").json()["id"]
+    client.put(f"/api/waitlist/{first}/seat")
+    client.put(f"/api/waitlist/{second}/no-show")
+    assert [m.body.split(",")[0] for m in sms.sent] == ["Hi Rosa"]
+    assert "table should be ready" in sms.sent[0].body

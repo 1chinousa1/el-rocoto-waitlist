@@ -10,7 +10,7 @@ from datetime import UTC, datetime, timedelta
 
 import pytest
 from fastapi.testclient import TestClient
-from sqlalchemy import create_engine, delete
+from sqlalchemy import create_engine, delete, make_url
 from sqlalchemy.orm import Session, sessionmaker
 from sqlalchemy.pool import StaticPool
 
@@ -24,6 +24,19 @@ from app.sms import FakeSender
 
 TEST_DATABASE_URL = os.environ.get("TEST_DATABASE_URL", "sqlite+pysqlite:///:memory:")
 TEST_PUBLIC_BASE_URL = "https://waitlist.test"
+
+
+def assert_disposable(url: str) -> None:
+    """Tests empty every table, so refuse any database not named *_test."""
+    name = make_url(url).database or ""
+    if not url.startswith("sqlite") and not name.endswith("_test"):
+        raise pytest.UsageError(
+            f"TEST_DATABASE_URL points at database {name!r}, and the tests wipe it. "
+            "Use a database whose name ends in _test (see `make test-pg`)."
+        )
+
+
+assert_disposable(TEST_DATABASE_URL)
 
 
 @pytest.fixture(scope="session")

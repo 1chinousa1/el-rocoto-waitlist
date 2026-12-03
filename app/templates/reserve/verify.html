@@ -26,7 +26,12 @@
       <li><strong>{{ date }} at {{ time }}</strong></li>
       <li>Party of {{ res.party_size }}</li>
     </ul>
-    <p class="muted">We texted you a confirmation with a link in case you need to cancel.</p>
+    {% if confirmation_texted %}
+      <p class="muted">We texted you a confirmation with a link in case you need to cancel.</p>
+    {% else %}
+      <p class="muted">Bookmark this page: it's how you cancel if your plans change.</p>
+    {% endif %}
+    <p><a href="/r/{{ token }}">Cancel this reservation</a></p>
   {% elif state == "expired" %}
     <h1>This code has expired</h1>
     <p>We hold unconfirmed reservations for {{ ttl_minutes }} minutes, so this one was released.</p>

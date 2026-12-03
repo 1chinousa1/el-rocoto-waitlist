@@ -81,7 +81,10 @@ Unknown tokens get a friendly 404 page; spots that were already seated or releas
 | Seat | Hi {name}, please come to the front of the host stand — your table should be ready shortly. |
 | No-show | Hi {name}, we released your table since we couldn't reach you. If you're still here, please check with the host stand. |
 
-Wording lives in [`app/messages.py`](app/messages.py).
+Wording lives in [`app/messages.py`](app/messages.py). To save on texting, the join and no-show
+texts (and the reservation confirmation) can be turned off; see [Configuration](#configuration)
+and [docs/low-cost-setup.md](docs/low-cost-setup.md). Without the join text, guests can't cancel
+themselves; staff mark them no-show instead.
 
 ### API
 
@@ -178,6 +181,12 @@ All settings are environment variables (or a `.env` file; copy [`.env.example`](
 | `TWILIO_ACCOUNT_SID` | for real SMS | — | |
 | `TWILIO_AUTH_TOKEN` | for real SMS | — | |
 | `TWILIO_FROM_NUMBER` | for real SMS | — | E.164, e.g. `+15625550000` |
+| `SMS_WAITLIST_JOINED` | no | `true` | Join text with the guest cancel link. |
+| `SMS_WAITLIST_NO_SHOW` | no | `true` | "We released your table" text. |
+| `SMS_RESERVATION_CONFIRMED` | no | `true` | Confirmation text with the cancel link. When off, the confirmed page shows the cancel link and asks the guest to bookmark it. |
+
+"Table ready" and the reservation code are always sent. A turned-off text is logged as
+`SMS skipped (turned off): event=…`. [`fly.toml`](fly.toml) turns all three off to keep costs low.
 
 **SMS sender selection:** if all three `TWILIO_*` values are set, the app uses `TwilioSender`;
 otherwise `FakeSender`. The choice is logged at startup, and the app warns if real SMS is on while
@@ -199,7 +208,7 @@ uvicorn app.main:app --reload
 | `make up` / `make down` | Start / stop app + Postgres |
 | `make logs` | Follow app logs (FakeSender SMS show up here) |
 | `make test` | pytest + coverage on in-memory SQLite (no services needed) |
-| `make test-pg` | Same suite against the compose Postgres |
+| `make test-pg` | Same suite against the compose Postgres, in a separate `elrocoto_test` database |
 | `make migrate` | `alembic upgrade head` in the app container |
 | `make revision m="..."` | New Alembic migration |
 | `make lint` / `make fmt` | ruff check + format check / auto-fix |
@@ -224,7 +233,8 @@ make test-pg     # Postgres (run `make up` first)
   outside hours, too far, party > 12), DST and LA-midnight edges, code expiry at 15 minutes, the
   5-try lockout, rate limits per phone and per IP, the day/location staff list, and the cancel pages.
 
-CI runs the suite on Postgres and fails below 80% coverage (currently ~99%).
+CI runs the suite on Postgres and fails below 80% coverage (currently ~99%). The tests empty every
+table, so they refuse to run against a database whose name doesn't end in `_test`.
 
 ## Architecture
 
@@ -290,6 +300,9 @@ Design decisions:
 to Fly.io and smoke-tests `/health`. It is a no-op until the `FLY_API_TOKEN` secret exists.
 
 ## Deploy to Fly.io
+
+**Step-by-step, lowest-cost version (Fly + free Neon database + Twilio toll-free number):
+[docs/low-cost-setup.md](docs/low-cost-setup.md).** The commands below are the short form.
 
 One-time setup ([install flyctl](https://fly.io/docs/flyctl/install/) and `fly auth login` first):
 

@@ -16,9 +16,11 @@ logs:
 test:
 	pytest --cov=app --cov-report=term-missing
 
-# Same suite against the compose Postgres (run `make up` first)
+# Same suite against the compose Postgres (run `make up` first). Uses a separate
+# elrocoto_test database because the tests empty every table.
 test-pg:
-	TEST_DATABASE_URL=postgresql+psycopg://elrocoto:elrocoto@localhost:5432/elrocoto \
+	-docker compose exec -T db createdb -U elrocoto elrocoto_test 2>/dev/null
+	TEST_DATABASE_URL=postgresql+psycopg://elrocoto:elrocoto@localhost:5432/elrocoto_test \
 		pytest --cov=app --cov-report=term-missing
 
 migrate:

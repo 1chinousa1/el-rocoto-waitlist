@@ -11,7 +11,7 @@ from datetime import datetime
 from functools import lru_cache
 
 from app import messages
-from app.config import get_settings
+from app.config import Settings, get_settings
 from app.models import Location, Reservation, WaitlistEntry
 from app.reservations import format_date, format_time, to_local
 from app.sms import SmsSender, build_sender, mask_phone
@@ -76,11 +76,22 @@ class ReservationSmsTarget:
 
 
 class Notifier:
-    def __init__(self, sender: SmsSender, public_base_url: str):
+    def __init__(
+        self,
+        sender: SmsSender,
+        public_base_url: str,
+        *,
+        skip_events: frozenset[str] = frozenset(),
+    ):
         self.sender = sender
         self.public_base_url = public_base_url
+        # Events turned off in settings to save on SMS; logged but not sent.
+        self.skip_events = skip_events
 
     def _send(self, event: str, ref: str, phone: str, body: str) -> bool:
+        if event in self.skip_events:
+            log.info("SMS skipped (turned off): event=%s %s", event, ref)
+            return False
         try:
             self.sender.send(phone, body)
         except Exception:
@@ -123,7 +134,19 @@ class Notifier:
         return self._reservation("reservation_confirmed", target, body)
 
 
+def skipped_events(settings: Settings) -> frozenset[str]:
+    """SMS events the settings turn off."""
+    optional = {
+        "join": settings.sms_waitlist_joined,
+        "no_show": settings.sms_waitlist_no_show,
+        "reservation_confirmed": settings.sms_reservation_confirmed,
+    }
+    return frozenset(event for event, enabled in optional.items() if not enabled)
+
+
 @lru_cache
 def get_notifier() -> Notifier:
     settings = get_settings()
-    return Notifier(build_sender(settings), settings.public_base_url)
+    return Notifier(
+        build_sender(settings), settings.public_base_url, skip_events=skipped_events(settings)
+    )

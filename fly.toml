@@ -15,6 +15,11 @@ primary_region = "lax"   # Los Angeles: closest to Cerritos and Gardena
 [env]
   # Must be the public HTTPS domain so cancel links in SMS work from any phone.
   PUBLIC_BASE_URL = "https://waitlist.elrocoto.app"
+  # Low-cost SMS: only "table ready" and the reservation code are texted.
+  # Set any of these to "true" to bring that text back (see docs/low-cost-setup.md).
+  SMS_WAITLIST_JOINED = "false"        # join text + guest cancel link
+  SMS_WAITLIST_NO_SHOW = "false"       # "we released your table"
+  SMS_RESERVATION_CONFIRMED = "false"  # cancel link is shown on the confirmed page instead
 
 [http_service]
   internal_port = 8000
@@ -38,4 +43,4 @@ primary_region = "lax"   # Los Angeles: closest to Cerritos and Gardena
 
 [[vm]]
   size = "shared-cpu-1x"
-  memory = "512mb"
+  memory = "256mb"   # the app uses ~60 MB; the smallest size keeps the bill down

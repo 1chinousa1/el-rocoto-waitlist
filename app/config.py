@@ -17,6 +17,12 @@ class Settings(BaseSettings):
     twilio_auth_token: str | None = None
     twilio_from_number: str | None = None
 
+    # Optional texts. Turn these off to cut the SMS bill: "your table is ready" and the
+    # reservation code are always sent, because the app doesn't work without them.
+    sms_waitlist_joined: bool = True  # "you're on the list" + cancel link
+    sms_waitlist_no_show: bool = True  # "we released your table"
+    sms_reservation_confirmed: bool = True  # "you're confirmed" + cancel link
+
     @field_validator("database_url")
     @classmethod
     def _use_psycopg_driver(cls, v: str) -> str:

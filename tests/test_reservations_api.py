@@ -333,3 +333,19 @@ def test_reservation_sms_failure_does_not_break_booking(client, notifier, db_ses
     resp = book(client)
     assert resp.status_code == 201
     assert load(db_session, resp.json()["token"]).status == ReservationStatus.pending
+
+
+def test_confirmed_page_links_to_cancel(client, confirmed):
+    page = client.get(f"/reserve/verify/{confirmed}").text
+    assert f'href="/r/{confirmed}"' in page
+    assert "We texted you a confirmation" in page
+
+
+def test_confirmation_text_turned_off(client, sms, notifier, pending):
+    notifier.skip_events = frozenset({"reservation_confirmed"})
+    token, code = pending
+    sent = len(sms.sent)
+    assert client.post(f"/api/reservations/{token}/verify", json={"code": code}).status_code == 200
+    assert len(sms.sent) == sent  # code text only, no confirmation text
+    page = client.get(f"/reserve/verify/{token}").text
+    assert "Bookmark this page" in page and f'href="/r/{token}"' in page

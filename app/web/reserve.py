@@ -16,12 +16,14 @@ from app import restaurant
 from app.clock import get_now
 from app.db import get_db
 from app.models import Location, Reservation, ReservationStatus
+from app.notify import Notifier, get_notifier
 from app.templating import templates
 
 router = APIRouter(tags=["customer"], include_in_schema=False)
 
 DbDep = Annotated[Session, Depends(get_db)]
 NowDep = Annotated[datetime, Depends(get_now)]
+NotifierDep = Annotated[Notifier, Depends(get_notifier)]
 
 
 def _render(request: Request, name: str, code: int = status.HTTP_200_OK, **ctx) -> HTMLResponse:
@@ -73,7 +75,7 @@ def reserve_form(
 
 
 @router.get("/reserve/verify/{token}", response_class=HTMLResponse)
-def verify_page(token: str, request: Request, db: DbDep, now: NowDep):
+def verify_page(token: str, request: Request, db: DbDep, now: NowDep, notifier: NotifierDep):
     res = res_logic.get_by_token(db, token)
     if res is None:
         return _not_found(request)
@@ -94,6 +96,7 @@ def verify_page(token: str, request: Request, db: DbDep, now: NowDep):
         state=state,
         ttl_minutes=restaurant.CONFIRM_CODE_TTL_MINUTES,
         phone_last4=res.phone[-4:],
+        confirmation_texted="reservation_confirmed" not in notifier.skip_events,
         **_when(res),
     )
 

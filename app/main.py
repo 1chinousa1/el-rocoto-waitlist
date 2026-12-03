@@ -10,6 +10,7 @@ from fastapi.staticfiles import StaticFiles
 from app.api import reservations as reservations_api
 from app.api import waitlist as waitlist_api
 from app.config import get_settings
+from app.notify import skipped_events
 from app.templating import STATIC_DIR
 from app.web import cancel as cancel_web
 from app.web import host as host_web
@@ -31,7 +32,13 @@ def log_startup_config() -> None:
     settings = get_settings()
     log = logging.getLogger("app.startup")
     sender = "TwilioSender" if settings.twilio_enabled else "FakeSender (SMS logged, not sent)"
-    log.info("SMS sender: %s; cancel links use %s", sender, settings.public_base_url)
+    off = ", ".join(sorted(skipped_events(settings))) or "none"
+    log.info(
+        "SMS sender: %s; cancel links use %s; texts turned off: %s",
+        sender,
+        settings.public_base_url,
+        off,
+    )
     if settings.twilio_enabled and settings.public_base_url_is_local:
         log.warning(
             "PUBLIC_BASE_URL is %s but real SMS is on: cancel links won't open on "
