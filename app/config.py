@@ -17,6 +17,11 @@ class Settings(BaseSettings):
     twilio_auth_token: str | None = None
     twilio_from_number: str | None = None
 
+    # Host stand sign-in (see app/auth.py). STAFF_PIN: 4-12 digits. SECRET_KEY: any long
+    # random string; it signs the tablet's sign-in cookie.
+    staff_pin: str | None = None
+    secret_key: str | None = None
+
     # Optional texts. Turn these off to cut the SMS bill: "your table is ready" and the
     # reservation code are always sent, because the app doesn't work without them.
     sms_waitlist_joined: bool = True  # "you're on the list" + cancel link
@@ -42,6 +47,18 @@ class Settings(BaseSettings):
     def _blank_is_none(cls, v: str | None) -> str | None:
         # .env.example ships these as empty strings.
         return v.strip() or None if v is not None else None
+
+    @field_validator("staff_pin", "secret_key")
+    @classmethod
+    def _blank_secret_is_none(cls, v: str | None) -> str | None:
+        return v.strip() or None if v is not None else None
+
+    @field_validator("staff_pin")
+    @classmethod
+    def _pin_is_digits(cls, v: str | None) -> str | None:
+        if v is not None and not (v.isdigit() and 4 <= len(v) <= 12):
+            raise ValueError("STAFF_PIN must be 4 to 12 digits")
+        return v
 
     @property
     def twilio_enabled(self) -> bool:

@@ -99,6 +99,13 @@
     } finally {
       clearTimeout(timer);
     }
+    if (resp.status === 401) {
+      // Signed out (PIN changed or 30 days passed): back to the PIN page, then here.
+      const here = location.pathname + location.search;
+      await forgetSaved();
+      location.href = `/host/login?next=${encodeURIComponent(here)}`;
+      throw new HttpError(401, null);
+    }
     const data = await resp.json().catch(() => null);
     if (!resp.ok) throw new HttpError(resp.status, data);
     return data;
@@ -172,6 +179,17 @@
       // minutes_waited was true at savedAt; waitedNow() adds the time since.
       state.fetchedAt = snap.savedAt;
     } catch (_) { /* unreadable: start empty */ }
+  }
+
+  // Signed out or locked: no guest names or phone numbers stay on the tablet, and the
+  // cached copy of /host goes too, so it can't be opened offline without the PIN.
+  async function forgetSaved() {
+    state.fetchedAt = 0; // stops saveSnapshot() from writing it back
+    try { localStorage.removeItem(SNAPSHOT_KEY); } catch (_) { /* ignore */ }
+    try {
+      const keys = await caches.keys();
+      await Promise.all(keys.map((k) => caches.delete(k)));
+    } catch (_) { /* no Cache API on plain http */ }
   }
 
   // --- refresh loop ----------------------------------------------------------
@@ -604,6 +622,12 @@
   });
   els.wait.addEventListener("input", selectWaitChip);
   els.form.addEventListener("submit", onSubmit);
+  document.querySelector(".lock-form")?.addEventListener("submit", async (ev) => {
+    ev.preventDefault();
+    const form = ev.currentTarget;
+    await forgetSaved();
+    form.submit();
+  });
   els.resForm.addEventListener("submit", onResSubmit);
   els.rDate.value = todayLocal();
   els.rDate.min = todayLocal();

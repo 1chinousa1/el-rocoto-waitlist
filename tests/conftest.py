@@ -16,11 +16,15 @@ from sqlalchemy.pool import StaticPool
 
 import app.models  # noqa: F401
 from app.clock import get_now
+from app.config import Settings
 from app.db import Base, get_db
 from app.main import create_app
 from app.notify import Notifier, get_notifier
 from app.ratelimit import ReservationLimiters, get_reservation_limiters
 from app.sms import FakeSender
+
+# Tests must not pick up a developer's local .env (staff PIN, Twilio keys, ...).
+Settings.model_config["env_file"] = None
 
 TEST_DATABASE_URL = os.environ.get("TEST_DATABASE_URL", "sqlite+pysqlite:///:memory:")
 TEST_PUBLIC_BASE_URL = "https://waitlist.test"

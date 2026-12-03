@@ -7,12 +7,14 @@ from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException, Query, s
 from sqlalchemy.orm import Session
 
 from app import waitlist
+from app.auth import require_staff
 from app.db import get_db
 from app.models import Location, WaitlistStatus
 from app.notify import Notifier, SmsTarget, get_notifier
 from app.schemas import WaitlistCreate, WaitlistOut
 
-router = APIRouter(prefix="/api/waitlist", tags=["waitlist"])
+# Every waitlist endpoint is staff-only (the host stand).
+router = APIRouter(prefix="/api/waitlist", tags=["waitlist"], dependencies=[Depends(require_staff)])
 
 DbDep = Annotated[Session, Depends(get_db)]
 NotifierDep = Annotated[Notifier, Depends(get_notifier)]

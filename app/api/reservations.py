@@ -12,6 +12,7 @@ from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException, Query, R
 from sqlalchemy.orm import Session
 
 from app import reservations as res_logic
+from app.auth import require_staff
 from app.clock import get_now
 from app.db import get_db
 from app.models import Location, Reservation, ReservationStatus
@@ -151,7 +152,15 @@ def verify_reservation(
 # --- staff ------------------------------------------------------------------------
 
 
-@router.post("/staff", response_model=ReservationOut, status_code=status.HTTP_201_CREATED)
+StaffOnly = [Depends(require_staff)]
+
+
+@router.post(
+    "/staff",
+    response_model=ReservationOut,
+    status_code=status.HTTP_201_CREATED,
+    dependencies=StaffOnly,
+)
 def staff_create_reservation(
     data: StaffReservationCreate,
     db: DbDep,
@@ -180,7 +189,7 @@ def staff_create_reservation(
     return to_out(res, now)
 
 
-@router.get("", response_model=list[ReservationOut])
+@router.get("", response_model=list[ReservationOut], dependencies=StaffOnly)
 def list_reservations(
     db: DbDep,
     now: NowDep,
@@ -204,11 +213,11 @@ def _change_status(db: Session, res_id: int, target: ReservationStatus, now: dat
     return to_out(res, now)
 
 
-@router.put("/{res_id}/seat", response_model=ReservationOut)
+@router.put("/{res_id}/seat", response_model=ReservationOut, dependencies=StaffOnly)
 def seat_reservation(res_id: int, db: DbDep, now: NowDep):
     return _change_status(db, res_id, ReservationStatus.seated, now)
 
 
-@router.put("/{res_id}/no-show", response_model=ReservationOut)
+@router.put("/{res_id}/no-show", response_model=ReservationOut, dependencies=StaffOnly)
 def no_show_reservation(res_id: int, db: DbDep, now: NowDep):
     return _change_status(db, res_id, ReservationStatus.no_show, now)

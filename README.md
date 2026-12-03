@@ -70,6 +70,11 @@ worker ([`app/static/host-sw.js`](app/static/host-sw.js)) lets `/host` open with
 Browsers only allow service workers over HTTPS or on localhost, so on a plain `http://192.168…`
 test address the saved list works but a full reload during an outage doesn't.
 
+**Staff PIN.** `/host` asks for the PIN once, then the tablet stays signed in for 30 days (signed,
+HttpOnly cookie). **Lock** in the header signs the tablet out and erases its saved offline list.
+Changing `STAFF_PIN` signs every tablet out. Ten wrong PINs from one address pause sign-in for 15
+minutes. Every staff API route needs the sign-in; guest pages and online booking never do.
+
 **Guests**: the join text includes a cancel link, `PUBLIC_BASE_URL/c/<token>`.
 
 | Page | What it does |
@@ -195,6 +200,8 @@ All settings are environment variables (or a `.env` file; copy [`.env.example`](
 | `TWILIO_ACCOUNT_SID` | for real SMS | — | |
 | `TWILIO_AUTH_TOKEN` | for real SMS | — | |
 | `TWILIO_FROM_NUMBER` | for real SMS | — | E.164, e.g. `+15625550000` |
+| `STAFF_PIN` | prod | — | 4–12 digits. Unlocks `/host` and the staff API. With none set, the host side is open only when `PUBLIC_BASE_URL` is local; on a public address it returns 503. |
+| `SECRET_KEY` | prod | — | Long random string that signs the tablet's sign-in cookie. |
 | `SMS_WAITLIST_JOINED` | no | `true` | Join text with the guest cancel link. |
 | `SMS_WAITLIST_NO_SHOW` | no | `true` | "We released your table" text. |
 | `SMS_RESERVATION_CONFIRMED` | no | `true` | Confirmation text with the cancel link. When off, the confirmed page shows the cancel link and asks the guest to bookmark it. |

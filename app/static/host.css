@@ -48,6 +48,11 @@ h2 { font-size: 1.15rem; margin: 0 0 1rem; }
   border-radius: 999px; background: var(--red); color: #fff; font-size: .85rem;
 }
 .sync { font-size: .85rem; opacity: .75; min-width: 9rem; text-align: right; }
+.lock-form { margin: 0; }
+.lock-btn {
+  min-height: 40px; padding: 0 .9rem; border: 1px solid rgba(255,255,255,.4); border-radius: 8px;
+  background: transparent; color: #fff; font: inherit; font-size: .85rem; cursor: pointer;
+}
 .sync.stale { color: #ffb4ab; opacity: 1; font-weight: 600; }
 
 .banner {

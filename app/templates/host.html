@@ -20,6 +20,11 @@
       {% endfor %}
     </nav>
     <div class="sync" id="sync" aria-live="polite">Loading…</div>
+    {% if pin_enabled %}
+      <form method="post" action="/host/logout" class="lock-form">
+        <button type="submit" class="lock-btn" title="Sign this tablet out">Lock</button>
+      </form>
+    {% endif %}
   </header>
 
   <div class="banner" id="offline-banner" role="alert" hidden>

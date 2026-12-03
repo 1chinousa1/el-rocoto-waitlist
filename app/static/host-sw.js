@@ -6,7 +6,7 @@
 // each good response refreshes the cache. API calls are never cached here.
 "use strict";
 
-const CACHE = "elrocoto-host-v1";
+const CACHE = "elrocoto-host-v2";
 const SHELL = ["/host", "/static/host.css", "/static/host.js"];
 
 self.addEventListener("install", (event) => {
@@ -35,7 +35,8 @@ self.addEventListener("fetch", (event) => {
     const cache = await caches.open(CACHE);
     try {
       const resp = await fetch(event.request);
-      if (resp.ok) cache.put(cacheKey(url), resp.clone());
+      // A redirect means "signed out" (to the PIN page): never cache that as /host.
+      if (resp.ok && !resp.redirected) cache.put(cacheKey(url), resp.clone());
       return resp;
     } catch (err) {
       const cached = await cache.match(cacheKey(url));

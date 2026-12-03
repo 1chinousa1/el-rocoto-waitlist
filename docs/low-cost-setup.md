@@ -66,6 +66,24 @@ Commands are for PowerShell on this PC, run from the project folder.
 The free tier pauses the database after a few minutes with no traffic. The first request after a
 pause takes about a second longer; after that it's normal speed.
 
+## Set the staff PIN
+
+The host screen stays locked on a public address until a PIN is set. Pick your own 6-digit PIN
+(not 123456 or the street number) and replace the zeros:
+
+```powershell
+fly secrets set STAFF_PIN=000000
+```
+
+Then add the random key that signs the tablets' sign-in:
+
+```powershell
+fly secrets set "SECRET_KEY=$([guid]::NewGuid().ToString('N') + [guid]::NewGuid().ToString('N'))"
+```
+
+Staff type the PIN once per tablet; it stays signed in for 30 days. To change the PIN, run the
+first command again with the new one, which signs every tablet out.
+
 ## 3. First deploy (texts still only logged)
 
 ```powershell

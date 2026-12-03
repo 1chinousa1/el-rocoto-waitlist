@@ -1,0 +1,25 @@
+{% extends "customer_base.html" %}
+{% block title %}Staff sign-in · El Rocoto{% endblock %}
+{% block content %}
+  {% if state == "not_configured" %}
+    <h1>Host stand isn't set up yet</h1>
+    <p>A staff PIN hasn't been set for this site, so the host stand is locked.</p>
+    <p class="muted">Whoever runs the app: set <code>STAFF_PIN</code> (4–12 digits) and
+      <code>SECRET_KEY</code>, then restart. See docs/low-cost-setup.md.</p>
+  {% else %}
+    <h1>Staff PIN</h1>
+    <p class="muted">Enter the PIN once. This tablet stays signed in for 30 days.</p>
+    <form method="post" action="/host/login">
+      <input type="hidden" name="next" value="{{ next }}">
+      <label class="field">
+        <span>PIN</span>
+        <input name="pin" id="pin" type="password" inputmode="numeric" pattern="[0-9]*"
+               autocomplete="current-password" maxlength="12" required autofocus
+               {% if error %}aria-invalid="true"{% endif %}
+               style="font-size:1.6rem; letter-spacing:.3em; text-align:center">
+      </label>
+      {% if error %}<p class="error" role="alert">{{ error }}</p>{% endif %}
+      <button class="btn btn-danger" type="submit">Open host stand</button>
+    </form>
+  {% endif %}
+{% endblock %}
